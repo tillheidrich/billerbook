@@ -69,6 +69,14 @@ const tl = JSON.parse((await call('text_boxes', { project: 'MCP Test', edition: 
 if (tl[0].angle !== -90 || tl[0].value !== 'Neu' || tl[0].color !== '#ffffff') throw new Error('text_boxes update');
 await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', cover: true, action: 'add', value: 'Cover' });
 await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'remove', index: tb.index });
+const sh = JSON.parse((await call('shapes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'add', type: 'rect', fill: '#e0a458', x: 0, y: 0.8, w: 1, h: 0.2 })).text);
+await call('shapes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'update', index: sh.index, angle: 5, front: true });
+const ms = JSON.parse((await call('master_pages', { project: 'MCP Test', edition: 'Hardcover', action: 'add', name: 'Kolumne' })).text);
+await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', master: ms.id, action: 'add', value: '{page}', x: 0.85, y: 0.94, w: 0.1, h: 0.04 });
+await call('master_pages', { project: 'MCP Test', edition: 'Hardcover', action: 'assign', id: ms.id, scope: 'default' });
+const ml = JSON.parse((await call('master_pages', { project: 'MCP Test', edition: 'Hardcover', action: 'list' })).text); console.log('masters', ml.masters[0].boxes, ml.masters[0].pages.length);
+if (ml.default !== ms.id || ml.masters[0].boxes !== 1) throw new Error('master_pages');
+await call('edit_frames', { project: 'MCP Test', edition: 'Hardcover', page: 5, action: 'update', index: 0, angle: 12 });
 // UI smoke: static + api
 for (const u of ['/', '/app.js', '/api/system', `/api/project/${p.id}/pool`, '/api/fonts.css', '/fonts/eb-garamond/eb-garamond-latin-400-normal.woff', `/api/design-catalog?p=${p.id}`]) { const r = await fetch(`http://127.0.0.1:${env.BILLERBOOK_PORT}${u}`); console.log(u, r.status); }
 console.log('ok mcp over stdio: tools, projects, layout, export, UI smoke');

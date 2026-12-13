@@ -1,5 +1,5 @@
 import { placement, flipFocal, spreadsOf, coverSpec, clamp, luminance, estimateSpine, spineOf } from './lib/geometry.js';
-import { LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants, gridLines } from './lib/layouts.js';
+import { appendShapes, appendBoxes, LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants, gridLines } from './lib/layouts.js';
 import { findProvider, allProviders, registerProfiles, papersOf, editionSpecFrom, profileFromEdition, validateProfile } from './lib/providers.js';
 import * as ops from './lib/ops.js';
 import { t, tl, getLang, setLang, STRINGS } from './lib/i18n.js';
@@ -218,7 +218,7 @@ function renderTop() {
   });
   tabs.append(h('button', { class: 'ed-tab add', onclick: () => editionModal(null), title: t('newEdition') }, '+'));
   const views = $('#views'); views.innerHTML = '';
-  for (const v of ['pages', 'cover', 'overview']) views.append(h('button', { role: 'tab', 'aria-selected': S.view === v, onclick: () => { S.view = v; S.sel = null; S.textSel = null; renderAll(); } }, t(v)));
+  for (const v of ['pages', 'cover', 'masters', 'overview']) views.append(h('button', { role: 'tab', 'aria-selected': S.view === v, onclick: () => { S.view = v; S.sel = null; S.textSel = null; S.shapeSel = null; renderAll(); } }, t(v)));
   $('#autoBtn').textContent = t('autoFill');
   $('#exportBtn').textContent = t('export');
   $('#aiBtn').textContent = t('connectAi');
@@ -353,6 +353,7 @@ function renderStage() {
   const st = $('#stage'); st.innerHTML = '';
   if (S.view === 'cover') return renderCoverStage(st);
   if (S.view === 'overview') return renderOverview(st);
+  if (S.view === 'masters') return renderMasterStage(st);
   const e = ed();
   const spreads = spreadsOf(e.pages.length);
   if (!e.pages.length) {
@@ -385,7 +386,7 @@ function renderStage() {
 }
 function go(d) {
   const n = spreadsOf(ed().pages.length).length;
-  S.spread = clamp(S.spread + d, 0, n - 1); S.sel = null; S.page = null; S.textSel = null; S.msel = null;
+  S.spread = clamp(S.spread + d, 0, n - 1); S.sel = null; S.page = null; S.textSel = null; S.msel = null; S.shapeSel = null;
   renderStage(); renderInspector(); highlightStrip();
 }
 
@@ -401,7 +402,10 @@ function pageEl(i, left, k, spread = false) {
   const gfx = pageGraphic(e, p);
   if (gfx) el.append(graphicEl(gfx, W, e.h, k, bg, e.safety ?? 8));
   if (p.bgPhoto?.key) el.append(h('img', { class: 'bgphoto', src: thumbOf({ key: p.bgPhoto.key, tone: p.bgPhoto.tone }, 1200), alt: '', draggable: 'false', style: { opacity: p.bgPhoto.opacity ?? 0.35 } }));
-  frames.forEach((f, idx) => {
+  frames.forEach((f, i0) => {
+    if (f.kind === 'shape') { el.append(shapeEl(f, target, k)); return; }
+    if (f.master) { el.append(masterTextEl(f, target, k)); return; }
+    const idx = f.li ?? i0;
     const fe = frameEl({ ...f, idx }, target, k, p, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' });
     if (p.layout === 'frei' && f.box == null) addResize(fe, target, { ...f, idx }, k, W, e.h);
     el.append(fe);
@@ -442,10 +446,15 @@ function getSlots(target) {
   const e = ed();
   return target.kind === 'cover' ? (e.coverDesign.slots ||= []) : e.pages[target.page].slots;
 }
-function getBoxes(target) {
+function layerHolder(target) {
   const e = ed();
-  return target.kind === 'cover' ? (e.coverDesign.boxes ||= []) : (e.pages[target.page].boxes ||= []);
+  if (target.kind === 'master') return (e.masters || []).find((m) => m.id === target.master) || {};
+  return target.kind === 'cover' ? e.coverDesign : e.pages[target.page];
 }
+function getBoxes(target) { return (layerHolder(target).boxes ||= []); }
+function getShapes(target) { return (layerHolder(target).shapes ||= []); }
+function getLayer(target, key) { return key === 'shapes' ? getShapes(target) : getBoxes(target); }
+function layerTarget(target) { return target.kind === 'cover' ? { cover: true } : target.kind === 'master' ? { master: target.master } : { page: target.page }; }
 function getTexts(target) {
   const e = ed();
   return target.kind === 'cover' ? (e.coverDesign.texts ||= []) : e.pages[target.page].texts;
@@ -479,15 +488,16 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     edit.textContent = tx.value || '';
     const el = h('div', { class: `text-frame${role === 'spine' ? ' spine' : ''}${S.textSel && S.textSel.kind === target.kind && S.textSel.page === target.page && S.textSel.index === ix && !!S.textSel.box === isBox ? ' tsel' : ''}${isBox ? ' box' : ''}`, style }, edit);
     if (isBox) { el.dataset.box = String(ix); if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; }
+    else { if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; if (target.kind === 'page') el.dataset.fi = String(f.idx); }
     if (tx.value?.trim() && S.project.version != null) {
-      const q = target.kind === 'cover' ? 'cover=1' : `page=${target.page}`;
+      const q = target.kind === 'cover' ? 'cover=1' : target.kind === 'master' ? `master=${target.master}` : `page=${target.page}`;
       const img = h('img', { class: 'text-svg', alt: '', draggable: 'false', src: `/api/project/${S.project.id}/text.svg?edition=${ed().id}&${q}&frame=${ix}${isBox ? '&box=1' : ''}&v=${S.project.version}-${encodeURIComponent(JSON.stringify(st)).length}-${(tx.value || '').length}` });
       el.append(img);
       el.classList.add('outlined');
     }
     edit.addEventListener('focus', () => {
       el.classList.add('editing');
-      S.textSel = { kind: target.kind, page: target.page, index: ix, role, box: isBox };
+      S.textSel = { kind: target.kind, page: target.page, master: target.master, index: ix, role, box: isBox }; S.shapeSel = null;
       document.querySelectorAll('.text-frame.tsel').forEach((n) => n.classList.remove('tsel'));
       el.classList.add('tsel');
       renderInspector();
@@ -524,6 +534,8 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
   if (f.shape === 'circle') style.borderRadius = '50%'; else if (f.shape === 'round') style.borderRadius = `${f.radius * k}px`;
   const el = h('div', { class: `frame${it ? ' has' : ' img-empty'}${slot?.fit === 'contain' ? ' contain' : ''}${isSel(target, f.slot) ? ' sel' : ''}`, style });
   if (target.kind === 'page' && inMsel(target.page, f.idx)) el.classList.add('msel');
+  if (f.angle) el.style.transform = `rotate(${f.angle}deg)`;
+  if (target.kind === 'page') el.dataset.fi = String(f.idx);
   if (f.border) el.append(h('div', { class: 'frame-border', style: { borderWidth: `${Math.max(1, f.border.w * k)}px`, borderColor: f.border.color, borderRadius: style.borderRadius || null } }));
   if (!slot) el.append('+');
   if (slot && !it) { el.classList.add('img-empty'); el.append('?'); }
@@ -626,7 +638,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
 }
 function select(target, slot, idx) {
   S.sel = { ...target, slot, idx };
-  S.textSel = null; S.msel = null;
+  S.textSel = null; S.msel = null; S.shapeSel = null;
   if (target.kind === 'page') S.page = target.page;
   document.querySelectorAll('.frame.sel').forEach((n) => n.classList.remove('sel'));
   renderStage(); renderInspector();
@@ -655,6 +667,8 @@ function startFrameMove(ev, el, target, f, k) {
   const before = snapshot();
   const fr = p.frames[f.idx];
   const start = { x: ev.clientX, y: ev.clientY, fx: fr.x, fy: fr.y };
+  // Several frames selected (Shift-click): they move together.
+  const group = inMsel(target.page, f.idx) && S.msel.set.length > 1 ? S.msel.set.filter((i) => i !== f.idx && p.frames[i]).map((i) => ({ fr: p.frames[i], x: p.frames[i].x, y: p.frames[i].y, el: el.parentElement?.querySelector(`[data-fi="${i}"]`) })) : [];
   const { xs, ys } = snapLines(W, H, target.page % 2 === 1 ? 'L' : 'R');
   const move = (m) => {
     let nx = start.fx * W + (m.clientX - start.x) / k, ny = start.fy * H + (m.clientY - start.y) / k;
@@ -662,6 +676,7 @@ function startFrameMove(ev, el, target, f, k) {
     nx = snap(nx, xs, 2); nx = snap(nx + w, xs, 2) - w; ny = snap(ny, ys, 2); ny = snap(ny + h, ys, 2) - h;
     fr.x = nx / W; fr.y = ny / H;
     el.style.left = `${nx * k}px`; el.style.top = `${ny * k}px`;
+    for (const g of group) { g.fr.x = g.x + fr.x - start.fx; g.fr.y = g.y + fr.y - start.fy; if (g.el) { g.el.style.left = `${g.fr.x * W * k}px`; g.el.style.top = `${g.fr.y * H * k}px`; } }
   };
   const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (snapshot() !== before) { S.hist.push(before); S.fut = []; changed(); } };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -699,7 +714,7 @@ function renderCoverStage(st) {
   const wrap = h('div', { class: 'cover-wrap', style: { width: `${cs.W * k}px`, height: `${cs.H * k}px`, background: bg } });
   const target = { kind: 'cover' };
   if (e.coverDesign.bgGraphic?.id) wrap.append(graphicEl(e.coverDesign.bgGraphic, cs.W, cs.H, k, bg, cs.bleed + (e.safety ?? 6)));
-  for (const f of frames) wrap.append(frameEl(f, target, k, null, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' }));
+  for (const f of frames) wrap.append(f.kind === 'shape' ? shapeEl(f, target, k) : frameEl(f, target, k, null, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' }));
   const bcEl = barcodeEl(e, cs, k);
   if (bcEl) wrap.append(bcEl);
   const v = cs.visible;
@@ -746,6 +761,7 @@ function miniSpread(idx, height) {
     });
     for (const f of buildFrames(e, i, aspectOf)) {
       const st = { left: `${f.x * k}px`, top: `${f.y * k}px`, width: `${f.w * k}px`, height: `${f.h * k}px` };
+      if (f.kind === 'shape') { pg.append(h('div', { class: 'mf', style: { ...st, background: f.fill || f.stroke || 'transparent', borderRadius: f.type === 'ellipse' ? '50%' : null, transform: f.angle ? `rotate(${f.angle}deg)` : null } })); continue; }
       if (f.kind === 'text') { pg.append(h('div', { class: 'mt', style: { ...st, height: `${Math.min(f.h, 4) * k}px` } })); continue; }
       const s = p.slots[f.slot];
       const it = s && S.poolMap.get(s.key);
@@ -841,6 +857,8 @@ function renderInspector() {
   const el = $('#inspector'); el.innerHTML = '';
   if (!S.project) return;
   const e = ed();
+  if (S.shapeSel) renderShapeSection(el);
+  if (S.view === 'masters') return renderMasterInspector(el);
   if (S.view === 'cover') return renderCoverInspector(el);
   // What is selected comes first: the frame or text you just clicked.
   if (S.sel && S.sel.kind === 'page') renderFrameSection(el);
@@ -975,6 +993,8 @@ function renderInspector() {
         h('button', { class: 'btn small', title: 'Space', onclick: () => mutate((pr) => ops.shuffleLayout(pr, e.id, own.owner)) }, `⟳ ${t('shuffle')}`),
         h('button', { class: 'btn small', 'aria-pressed': !!p.mirror, onclick: () => mutate((pr) => ops.mirrorLayout(pr, e.id, own.owner)) }, `⇋ ${t('mirrorLayout')}`),
         h('button', { class: 'btn small', onclick: () => addBox({ kind: 'page', page: own.owner }) }, `+ ${t('textBox')}`),
+        h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'page', page: own.owner }, 'rect') }, `+ ${t('shArea')}`),
+        h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'page', page: own.owner }, 'line') }, `+ ${t('shLine')}`),
         p.layout !== 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.toFreeLayout(pr, e.id, own.owner, aspectOf)) }, t('freeEdit')) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'image')) }, `+ ${t('imageFrame')}`) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'text')) }, `+ ${t('textFrame')}`) : null,
@@ -991,7 +1011,8 @@ function renderInspector() {
         h('button', { class: 'btn small', title: '⌘D', onclick: () => mutate((pr) => ops.duplicatePages(pr, e.id, own.owner, own.spread ? 2 : 1)) }, t('duplicatePage')),
         h('button', { class: 'btn small', onclick: () => { const name = prompt(t('layoutName'), tl(p.layout)); if (name != null) mutate((pr) => ops.saveCustomLayout(pr, e.id, own.owner, name)); } }, t('saveLayout'))),
       h('label', { class: 'field' }, h('span', {}, t('copyLayoutTo')),
-        sel([['', '…'], ['next', t('clNext')], ['all', t('clAll')], ['range', t('clRange')]], '', (v) => { if (v) copyTo(v); }))),
+        sel([['', '…'], ['next', t('clNext')], ['all', t('clAll')], ['range', t('clRange')]], '', (v) => { if (v) copyTo(v); })),
+      (e.masters || []).length ? h('label', { class: 'field' }, h('span', {}, t('masterPage')), sel([['', `${t('masterDefault')}${e.master ? `: ${e.masters.find((m) => m.id === e.master)?.name || ''}` : ''}`], ['none', t('masterNone')], ...e.masters.map((m) => [m.id, m.name])], p.master || '', (v) => mutate((pr) => ops.setPageMaster(pr, e.id, { page: own.owner, id: v || null })))) : null),
     h('details', { class: 'sec page-more', open: S.pageMoreOpen || null, ontoggle: (ev) => { S.pageMoreOpen = ev.target.open; } }, h('summary', {}, t('bgGraphic'), ' · ', t('bgPhoto'), ' · ', t('pageMargin')),
       graphicPicker(pageGraphic(e, p), own.spread ? 2 * e.w : e.w, e.h, p.bg || e.bg || '#ffffff', (g) => mutate((pr) => ops.setPageProps(pr, e.id, own.owner, { bgGraphic: g || (e.bgGraphic ? { id: 'none' } : null) }))),
       h('div', { class: 'row between' }, h('span', { class: 'muted' }, t('bgPhoto')),
@@ -1052,7 +1073,7 @@ function renderFrameSection(el) {
     h('div', { class: 'seg' },
       h('button', { 'aria-selected': !!s.flipH, onclick: () => upd({ flipH: s.flipH ? null : true, ...(s.ox != null ? { ox: -s.ox } : {}) }) }, `⇋ ${t('flipH')}`),
       h('button', { 'aria-selected': !!s.flipV, onclick: () => upd({ flipV: s.flipV ? null : true, ...(s.oy != null ? { oy: -s.oy } : {}) }) }, `⇵ ${t('flipV')}`)),
-    p.layout === 'frei' && f ? freeFrameFields(e, pageOwner(e, page).owner, f, frames.indexOf(f)) : null,
+    p.layout === 'frei' && f ? freeFrameFields(e, pageOwner(e, page).owner, f, f.li ?? frames.indexOf(f)) : null,
     toneRow(s, (tone, strength) => mutate((pr) => ops.setTone(pr, e.id, { page }, slot, tone, strength))),
     cellFields(e, page, s, upd),
     h('div', { class: 'row' },
@@ -1126,9 +1147,9 @@ function barcodeSection(e) {
 function renderTextSection(el) {
   const e = ed();
   const ts = S.textSel;
-  const target = ts.kind === 'cover' ? { cover: true, box: !!ts.box } : { page: ts.page, box: !!ts.box };
+  const target = ts.kind === 'cover' ? { cover: true, box: !!ts.box } : ts.kind === 'master' ? { master: ts.master, box: true } : { page: ts.page, box: !!ts.box };
   const tkey = ts.box ? 'boxes' : 'texts';
-  const arr = ts.kind === 'cover' ? e.coverDesign[tkey] || [] : e.pages[pageOwner(e, ts.page).owner]?.[tkey] || [];
+  const arr = ts.kind === 'cover' ? e.coverDesign[tkey] || [] : ts.kind === 'master' ? (e.masters || []).find((m) => m.id === ts.master)?.boxes || [] : e.pages[pageOwner(e, ts.page).owner]?.[tkey] || [];
   const tx = arr[ts.index];
   if (ts.kind === 'page' && !e.pages[pageOwner(e, ts.page).owner]) return;
   const st = resolveStyle(e, ts.role, tx || {});
@@ -1176,7 +1197,10 @@ function freeFrameFields(e, owner, f, idx) {
   if (!fr) return null;
   const field = (key, label, total) => h('label', { class: 'field' }, h('span', {}, `${label} (mm)`),
     h('input', { class: 'input num', type: 'number', step: 0.5, value: Math.round(fr[key] * total * 10) / 10, onchange: (ev) => mutate((pr) => ops.updateFreeFrame(pr, e.id, owner, idx, { [key]: Number(ev.target.value) / total })) }));
-  return h('div', { class: 'grid4' }, field('x', 'X', W), field('y', 'Y', H), field('w', t('width'), W), field('h', t('height'), H));
+  const turn = (v) => mutate((pr) => ops.updateFreeFrame(pr, e.id, owner, idx, { angle: v }));
+  return h('div', {}, h('div', { class: 'grid4' }, field('x', 'X', W), field('y', 'Y', H), field('w', t('width'), W), field('h', t('height'), H)),
+    h('div', { class: 'row' }, h('label', { class: 'field' }, h('span', {}, `${t('rotate')} (°)`), h('input', { class: 'input num', type: 'number', step: 1, min: -180, max: 180, value: Number(fr.angle) || 0, onchange: (ev) => turn(Number(ev.target.value) || 0) })),
+      ...[-90, 0, 90].map((v) => h('button', { class: 'btn small', 'aria-pressed': (Number(fr.angle) || 0) === v, onclick: () => turn(v) }, `${v}°`))));
 }
 
 function graphicPicker(current, W, H, bg, onPick) {
@@ -1283,7 +1307,7 @@ function renderCoverInspector(el) {
   el.append(h('div', { class: 'sec' }, h('h3', {}, t('layout')), lays,
     h('label', { class: 'field' }, h('span', {}, t('spine')), spineIn, h('small', {}, t('spineHint', { n: e.pages.length, e: spineOf({ ...e, spine: null }).mm.toFixed(1) }))),
     h('div', { class: 'row between' }, h('span', { class: 'muted' }, t('background')), h('input', { class: 'input', type: 'color', value: cd.bg || '#ffffff', style: { width: '60px' }, onchange: (ev) => mutate(() => { cd.bg = ev.target.value; }) })),
-    graphicPicker(cd.bgGraphic, cs.W, cs.H, cd.bg || '#ffffff', (g) => mutate((p) => ops.setCover(p, e.id, { bgGraphic: g }))), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => addBox({ kind: 'cover' }) }, `+ ${t('textBox')}`))));
+    graphicPicker(cd.bgGraphic, cs.W, cs.H, cd.bg || '#ffffff', (g) => mutate((p) => ops.setCover(p, e.id, { bgGraphic: g }))), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => addBox({ kind: 'cover' }) }, `+ ${t('textBox')}`), h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'cover' }, 'rect') }, `+ ${t('shArea')}`), h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'cover' }, 'line') }, `+ ${t('shLine')}`))));
   el.append(barcodeSection(e));
   if (S.sel?.kind === 'cover') {
     const s = cd.slots[S.sel.slot];
@@ -2147,14 +2171,15 @@ function zoomBar(k) {
 function addBox(target) {
   const e = ed();
   let idx = null;
-  mutate((pr) => { idx = ops.addTextBox(pr, e.id, target.kind === 'cover' ? { cover: true } : { page: target.page }); });
+  mutate((pr) => { idx = ops.addTextBox(pr, e.id, layerTarget(target)); });
   if (idx == null) return;
-  S.textSel = { kind: target.kind, page: target.page, index: idx, role: 'title', box: true };
+  S.textSel = { kind: target.kind, page: target.page, master: target.master, index: idx, role: 'title', box: true }; S.shapeSel = null;
   renderStage(); renderInspector();
   requestAnimationFrame(() => document.querySelector(`.text-frame.box[data-box="${idx}"] .text-edit`)?.focus());
 }
 function boxSpace(target) {
   const e = ed();
+  if (target.kind === 'master') return { W: e.w, H: e.h, ...snapLines(e.w, e.h, 'R') };
   if (target.kind === 'cover') {
     const cs = coverSpec(e);
     return { W: cs.W, H: cs.H, xs: [cs.W / 2, cs.front.x + cs.front.w / 2, cs.back.x + cs.back.w / 2, cs.front.x, cs.front.x + cs.front.w], ys: [cs.H / 2, cs.visible.y, cs.visible.y + cs.visible.h] };
@@ -2167,14 +2192,14 @@ function boxDrag(ev, onMove) {
   ev.preventDefault(); ev.stopPropagation();
   const before = snapshot();
   const move = (m) => onMove(m);
-  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (snapshot() !== before) { S.hist.push(before); S.fut = []; changed(); } };
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (snapshot() !== before) { S.hist.push(before); S.fut = []; changed(); } else renderStage(); };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
 }
 // Move: snaps edges and centre to margins, middle and canon lines (Alt: no snapping).
-function startBoxMove(ev, el, target, ix, k) {
-  const b = getBoxes(target)[ix]; if (!b) return;
+function startBoxMove(ev, el, target, ix, k, key = 'boxes') {
+  const b = getLayer(target, key)[ix]; if (!b) return;
   const { W, H, xs, ys } = boxSpace(target);
-  const s = { x: ev.clientX, y: ev.clientY, bx: b.x, by: b.y };
+  const s = { x: ev.clientX, y: ev.clientY, bx: b.x, by: b.y, dy: el.offsetTop - b.y * H * k };
   boxDrag(ev, (m) => {
     const w = b.w * W, hh = b.h * H;
     let nx = s.bx * W + (m.clientX - s.x) / k, ny = s.by * H + (m.clientY - s.y) / k;
@@ -2183,14 +2208,14 @@ function startBoxMove(ev, el, target, ix, k) {
       for (const o of [0, hh / 2, hh]) { const v = snap(ny + o, ys, 1.5); if (v !== ny + o) { ny = v - o; break; } }
     }
     b.x = nx / W; b.y = ny / H;
-    el.style.left = `${nx * k}px`; el.style.top = `${ny * k}px`;
+    el.style.left = `${nx * k}px`; el.style.top = `${ny * k + s.dy}px`;
   });
 }
 // Corner: size; round handle: turn (Shift: 15° steps).
-function addBoxHandles(el, target, ix, k) {
+function addBoxHandles(el, target, ix, k, key = 'boxes') {
   const rz = h('div', { class: 'rz', title: '↘' }), rot = h('div', { class: 'rot', title: t('rotate') }, '⟳');
   rz.addEventListener('pointerdown', (ev) => {
-    const b = getBoxes(target)[ix]; if (!b) return;
+    const b = getLayer(target, key)[ix]; if (!b) return;
     const { W, H } = boxSpace(target);
     const s = { x: ev.clientX, y: ev.clientY, w: b.w * W, h: b.h * H };
     boxDrag(ev, (m) => {
@@ -2200,7 +2225,7 @@ function addBoxHandles(el, target, ix, k) {
     });
   });
   rot.addEventListener('pointerdown', (ev) => {
-    const b = getBoxes(target)[ix]; if (!b) return;
+    const b = getLayer(target, key)[ix]; if (!b) return;
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     boxDrag(ev, (m) => {
       let a = (Math.atan2(m.clientY - cy, m.clientX - cx) * 180) / Math.PI + 90;
@@ -2220,4 +2245,111 @@ function boxFields(e, target, index, b) {
     h('div', { class: 'row' }, ...[-90, 0, 90].map((v) => h('button', { class: 'btn small', 'aria-pressed': a === v, onclick: () => upd({ angle: v }) }, `${v}°`)),
       h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeTextBox(pr, e.id, target, index)); S.textSel = null; renderAll(); } }, t('removeTextBox'))),
     h('small', { class: 'muted' }, t('textBoxHint')));
+}
+
+// ---------- 0.18: lines and colour areas ----------
+function addShapeUi(target, type) {
+  const e = ed();
+  let idx = null;
+  mutate((pr) => { idx = ops.addShape(pr, e.id, layerTarget(target), { type, front: type === 'line' }); });
+  if (idx == null) return;
+  S.shapeSel = { kind: target.kind, page: target.page, master: target.master, index: idx }; S.sel = null; S.textSel = null;
+  renderStage(); renderInspector();
+}
+function shapeEl(f, target, k) {
+  const ss = S.shapeSel;
+  const sel = !f.master && ss && ss.kind === target.kind && ss.page === target.page && ss.master === target.master && ss.index === f.shape;
+  const line = f.type === 'line';
+  const style = { left: `${f.x * k}px`, top: `${(line ? f.y + f.h / 2 : f.y) * k - (line ? 6 : 0)}px`, width: `${f.w * k}px`, height: line ? '12px' : `${f.h * k}px`, transform: f.angle ? `rotate(${f.angle}deg)` : null, opacity: f.opacity < 1 ? String(f.opacity) : null };
+  const sw = (Number(f.sw) || 0) * k;
+  const inner = line
+    ? h('div', { class: 'shape-line', style: { borderTop: `${Math.max(1, (f.sw > 0 ? f.sw : 0.5) * k)}px solid ${f.stroke || f.fill || '#000000'}` } })
+    : h('div', { class: 'shape-fill', style: { background: f.fill || 'transparent', border: f.stroke && sw ? `${sw}px solid ${f.stroke}` : 'none', borderRadius: f.type === 'ellipse' ? '50%' : '0' } });
+  const el = h('div', { class: `shape${sel ? ' ssel' : ''}${f.master ? ' master' : ''}`, style }, inner);
+  if (f.master) return el;
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    ev.stopPropagation();
+    if (!sel) { S.shapeSel = { kind: target.kind, page: target.page, master: target.master, index: f.shape }; S.sel = null; S.textSel = null; el.classList.add('ssel'); renderInspector(); }
+    startBoxMove(ev, el, target, f.shape, k, 'shapes');
+  });
+  if (sel) addBoxHandles(el, target, f.shape, k, 'shapes');
+  return el;
+}
+function renderShapeSection(el) {
+  const e = ed(), ss = S.shapeSel;
+  const target = { kind: ss.kind, page: ss.page, master: ss.master };
+  const s = getShapes(target)[ss.index];
+  if (!s) { S.shapeSel = null; return; }
+  const upd = (patch) => mutate((pr) => ops.updateShape(pr, e.id, layerTarget(target), ss.index, patch));
+  const color = (key, label) => h('div', { class: 'row between' }, h('span', { class: 'muted' }, label), h('div', { class: 'row' },
+    h('input', { class: 'input', type: 'color', value: s[key] || '#000000', style: { width: '52px' }, onchange: (ev) => upd({ [key]: ev.target.value }) }),
+    s[key] ? h('button', { class: 'btn small', onclick: () => upd({ [key]: null }) }, t('none')) : null));
+  const a = Number(s.angle) || 0, line = s.type === 'line';
+  el.append(h('div', { class: 'sec' }, h('h3', {}, t('shape')),
+    h('div', { class: 'seg' }, ...[['rect', t('shRect')], ['ellipse', t('shEllipse')], ['line', t('shLine')]].map(([v, l]) => h('button', { 'aria-selected': (s.type || 'rect') === v, onclick: () => upd({ type: v }) }, l))),
+    line ? null : color('fill', t('fillColor')),
+    color('stroke', line ? t('lineColor') : t('strokeColor')),
+    h('label', { class: 'field' }, h('span', {}, `${line ? t('lineWidth') : t('strokeWidth')} ${(Number(s.sw) || 0).toFixed(1)} mm`), h('input', { type: 'range', min: 0, max: 10, step: 0.1, value: Number(s.sw) || 0, onchange: (ev) => upd({ sw: Number(ev.target.value) }) })),
+    h('label', { class: 'field' }, h('span', {}, `${t('opacity')} ${Math.round((s.opacity ?? 1) * 100)} %`), h('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: s.opacity ?? 1, onchange: (ev) => upd({ opacity: Number(ev.target.value) }) })),
+    h('label', { class: 'field' }, h('span', {}, `${t('rotate')} ${a}°`), h('input', { type: 'range', min: -180, max: 180, step: 1, value: a, onchange: (ev) => upd({ angle: Number(ev.target.value) }) })),
+    h('div', { class: 'seg' }, h('button', { 'aria-selected': !s.front, onclick: () => upd({ front: false }) }, t('behindPhotos')), h('button', { 'aria-selected': !!s.front, onclick: () => upd({ front: true }) }, t('inFront'))),
+    h('div', { class: 'row' }, h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeShape(pr, e.id, layerTarget(target), ss.index)); S.shapeSel = null; renderAll(); } }, t('removeShape'))),
+    h('small', { class: 'muted' }, t('shapeHint'))));
+}
+
+// ---------- 0.18: master pages ----------
+function masterTextEl(f, target, k) {
+  const el = h('div', { class: 'text-frame master', title: t('fromMaster'), style: { left: `${f.x * k}px`, top: `${f.y * k}px`, width: `${f.w * k}px`, height: `${f.h * k}px`, transform: f.angle ? `rotate(${f.angle}deg)` : null } });
+  if (f.tx?.value?.trim() && S.project.version != null) el.append(h('img', { class: 'text-svg', alt: '', draggable: 'false', src: `/api/project/${S.project.id}/text.svg?edition=${ed().id}&page=${target.page}&frame=${f.mi}&mf=1&v=${S.project.version}-${encodeURIComponent(f.tx.value).length}` }));
+  return el;
+}
+function newMaster() {
+  const e = ed();
+  let id = null;
+  mutate((pr) => { id = ops.addMaster(pr, e.id); });
+  if (!id) return;
+  S.master = id; S.view = 'masters'; S.textSel = null; S.shapeSel = null;
+  renderAll();
+}
+function renderMasterStage(st) {
+  const e = ed();
+  if (!(e.masters || []).length) {
+    st.append(h('div', { class: 'empty' }, h('p', {}, t('noMasters')), h('button', { class: 'btn primary', onclick: () => newMaster() }, `+ ${t('newMaster')}`)));
+    return;
+  }
+  const m = e.masters.find((x) => x.id === S.master) || e.masters[0];
+  S.master = m.id;
+  const avW = st.clientWidth - 110, avH = st.clientHeight - 70;
+  const fitK = Math.max(0.5, Math.min(avW / e.w, avH / e.h) * 0.8);
+  S.fitK = fitK;
+  const k = fitK * S.zoom;
+  const target = { kind: 'master', master: m.id };
+  const bg = e.bg || '#ffffff';
+  const wrap = h('div', { class: 'spread', style: { width: `${e.w * k}px`, height: `${e.h * k}px`, boxShadow: 'none' } });
+  const pg = h('div', { class: 'page', style: { left: 0, width: `${e.w * k}px`, height: `${e.h * k}px`, background: bg } });
+  pg.addEventListener('mousedown', (ev) => { if (ev.target === pg) { S.shapeSel = null; S.textSel = null; renderStage(); renderInspector(); } });
+  for (const f of appendShapes([], m.shapes, e.w, e.h)) pg.append(shapeEl(f, target, k));
+  for (const f of appendBoxes([], m.boxes, e.w, e.h)) pg.append(frameEl(f, target, k, null, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' }));
+  const sf = e.safety || 5;
+  pg.append(h('div', { class: 'guide', style: { left: `${sf * k}px`, top: `${sf * k}px`, width: `${(e.w - 2 * sf) * k}px`, height: `${(e.h - 2 * sf) * k}px` } }));
+  wrap.append(pg);
+  st.append(h('div', { class: 'stage-label num' }, `${t('masters')} · ${m.name} · ${t('masterRightPage')}`));
+  mountStage(st, wrap);
+  st.append(zoomBar(k));
+}
+function renderMasterInspector(el) {
+  const e = ed();
+  const m = (e.masters || []).find((x) => x.id === S.master);
+  if (S.textSel?.kind === 'master') renderTextSection(el);
+  const tgt = m && { kind: 'master', master: m.id };
+  el.append(h('div', { class: 'sec' }, h('h3', {}, t('masters')),
+    h('div', { class: 'row', style: { flexWrap: 'wrap' } }, ...(e.masters || []).map((x) => h('button', { class: 'btn small', 'aria-pressed': x.id === S.master, onclick: () => { S.master = x.id; S.textSel = null; S.shapeSel = null; renderAll(); } }, `${x.name}${e.master === x.id ? ' ★' : ''}`)),
+      h('button', { class: 'btn small', onclick: () => newMaster() }, `+ ${t('newMaster')}`)),
+    m ? h('label', { class: 'field' }, h('span', {}, t('masterName')), h('input', { class: 'input', value: m.name, onchange: (ev) => mutate((pr) => ops.updateMaster(pr, e.id, m.id, { name: ev.target.value })) })) : null,
+    m ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.mirror !== false, onchange: (ev) => mutate((pr) => ops.updateMaster(pr, e.id, m.id, { mirror: ev.target.checked })) }), ' ', t('masterMirror')) : null,
+    m ? h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => addBox(tgt) }, `+ ${t('textBox')}`), h('button', { class: 'btn small', onclick: () => addShapeUi(tgt, 'rect') }, `+ ${t('shArea')}`), h('button', { class: 'btn small', onclick: () => addShapeUi(tgt, 'line') }, `+ ${t('shLine')}`)) : null,
+    m ? h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => { mutate((pr) => ops.setPageMaster(pr, e.id, { id: m.id, scope: 'default' })); toast(t('masterDefaultSet')); } }, t('masterAsDefault')),
+      h('button', { class: 'btn small danger', onclick: () => { if (!confirm(t('masterDeleteQ'))) return; mutate((pr) => ops.removeMaster(pr, e.id, m.id)); S.master = null; renderAll(); } }, t('remove'))) : null,
+    h('small', { class: 'muted' }, t('masterHint'))));
 }

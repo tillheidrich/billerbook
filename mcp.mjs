@@ -515,7 +515,7 @@ server.tool('fill_captions', 'Fill caption text frames from photo metadata, like
 server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames, align or distribute several frames, change the stacking order, mirror the page layout (mirror_layout works on any page).', {
   project: P, edition: E, page: PAGE, action: z.enum(['convert', 'update', 'add_image', 'add_text', 'remove', 'align', 'distribute', 'order', 'mirror_layout']),
   indices: z.array(z.number()).optional().describe('frames for align/distribute'), mode: z.string().optional().describe('align: left|hcenter|right|top|vcenter|bottom (one frame aligns to the page margins); distribute: h|v; order: front|back|forward|backward'),
-  index: z.number().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(),
+  index: z.number().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), angle: z.number().min(-360).max(360).optional().describe('update: turn the frame (degrees clockwise)'),
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
@@ -526,7 +526,7 @@ server.tool('edit_frames', 'Free layout editing on a page: convert to free frame
   if (a.action === 'align') return text(await op(pid, 'alignFreeFrames', { edition: eid, page: a.page, indices: a.indices ?? (a.index != null ? [a.index] : []), mode: a.mode }));
   if (a.action === 'distribute') return text(await op(pid, 'distributeFreeFrames', { edition: eid, page: a.page, indices: a.indices || [], axis: a.mode === 'v' ? 'v' : 'h' }));
   if (a.action === 'order') return text(await op(pid, 'moveFreeFrame', { edition: eid, page: a.page, index: a.index, to: a.mode || 'front' }));
-  const rect = {}; for (const k of ['x', 'y', 'w', 'h']) if (a[k] != null) rect[k] = a[k];
+  const rect = {}; for (const k of ['x', 'y', 'w', 'h', 'angle']) if (a[k] != null) rect[k] = a[k];
   return text(await op(pid, 'updateFreeFrame', { edition: eid, page: a.page, index: a.index, rect }));
 });
 
@@ -621,7 +621,7 @@ server.tool('set_text_style', 'Create or change a text style of an edition. styl
 });
 
 server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos and layout (a title on a photo, rotated text, a label anywhere); they stay when the layout changes. add returns the index; update moves or resizes (x, y, w, h as fractions 0–1 of the page, spread or whole cover canvas), rotates (angle in degrees, clockwise) and sets text and style overrides; remove deletes; list shows the boxes.', {
-  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
+  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), master: z.string().optional().describe('master page id (see master_pages)'), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
   x: z.number().min(-0.5).max(1.5).optional(), y: z.number().min(-0.5).max(1.5).optional(), w: z.number().min(0.01).max(1.5).optional(), h: z.number().min(0.01).max(1.5).optional(),
   angle: z.number().min(-360).max(360).optional(), value: z.string().max(5000).optional(), role: z.enum(['title', 'cover', 'caption', 'body', 'chapter', 'back']).optional(),
   size: z.number().min(4).max(400).optional(), color: z.string().optional(), family: z.string().optional(), weight: z.number().min(100).max(900).optional(), italic: z.boolean().optional(),
@@ -629,13 +629,13 @@ server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos 
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
-  if (!a.cover && a.page == null) throw new Error('page or cover needed');
-  const target = a.cover ? { cover: true } : { page: a.page };
+  if (!a.cover && !a.master && a.page == null) throw new Error('page, cover or master needed');
+  const target = a.master ? { master: a.master } : a.cover ? { cover: true } : { page: a.page };
   const style = {}; for (const k of ['size', 'color', 'family', 'weight', 'italic', 'align', 'opacity', 'caps', 'tracking', 'leading']) if (a[k] != null) style[k] = a[k];
   if (a.action === 'list') {
     const pr = await call(`/api/project/${pid}`);
     const e = pr.editions.find((x) => x.id === eid);
-    return text(JSON.stringify((a.cover ? e.coverDesign?.boxes : e.pages[a.page]?.boxes) || [], null, 1));
+    return text(JSON.stringify((a.master ? (e.masters || []).find((m) => m.id === a.master)?.boxes : a.cover ? e.coverDesign?.boxes : e.pages[a.page]?.boxes) || [], null, 1));
   }
   if (a.action === 'remove') return text(await op(pid, 'removeTextBox', { edition: eid, target, index: a.index }));
   let index = a.index;
@@ -644,6 +644,46 @@ server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos 
   if (index == null) throw new Error('index needed');
   if (Object.keys(style).length || (a.action === 'update' && a.value != null)) await op(pid, 'setTextProps', { edition: eid, target: { ...target, box: true }, index, patch: { ...style, ...(a.action === 'update' && a.value != null ? { value: a.value } : {}) } });
   return text(JSON.stringify({ index }));
+});
+
+server.tool('shapes', 'Lines and colour areas on a page, the cover or a master page: rect, ellipse or line, behind the photos (default) or in front (front: true). x, y, w, h are fractions 0–1 of the page, spread, cover canvas or master page; angle in degrees clockwise; sw = stroke or line width in mm; colours as #rrggbb.', {
+  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), master: z.string().optional(), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
+  type: z.enum(['rect', 'ellipse', 'line']).optional(), x: z.number().min(-0.5).max(1.5).optional(), y: z.number().min(-0.5).max(1.5).optional(), w: z.number().min(0.002).max(1.5).optional(), h: z.number().min(0.002).max(1.5).optional(),
+  angle: z.number().min(-360).max(360).optional(), fill: z.string().optional(), stroke: z.string().optional(), sw: z.number().min(0).max(20).optional(), opacity: z.number().min(0.05).max(1).optional(), front: z.boolean().optional(),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  const eid = await editionId(pid, a.edition);
+  const target = a.master ? { master: a.master } : a.cover ? { cover: true } : a.page != null ? { page: a.page } : null;
+  if (!target) throw new Error('page, cover or master needed');
+  const patch = {}; for (const k of ['type', 'x', 'y', 'w', 'h', 'angle', 'fill', 'stroke', 'sw', 'opacity', 'front']) if (a[k] != null) patch[k] = a[k];
+  if (a.action === 'list') {
+    const pr = await call(`/api/project/${pid}`);
+    const e = pr.editions.find((x) => x.id === eid);
+    const holder = a.master ? (e.masters || []).find((m) => m.id === a.master) : a.cover ? e.coverDesign : e.pages[a.page];
+    return text(JSON.stringify(holder?.shapes || [], null, 1));
+  }
+  if (a.action === 'add') return text(JSON.stringify({ index: await op(pid, 'addShape', { edition: eid, target, init: patch }) }));
+  if (a.action === 'update') return text(await op(pid, 'updateShape', { edition: eid, target, index: a.index, patch }));
+  return text(await op(pid, 'removeShape', { edition: eid, target, index: a.index }));
+});
+
+server.tool('master_pages', 'Master pages: shapes and text boxes that appear on every page using the master (running heads, page number with {page}, page count {pages}, lines, colour bands). Left pages show it mirrored unless mirror is false. add returns the id; fill it with text_boxes and shapes (master: id); assign to one page, as default for all pages without their own choice (scope default) or to all pages (scope all); id "none" on a page shows no master.', {
+  project: P, edition: E, action: z.enum(['list', 'add', 'update', 'remove', 'assign']), id: z.string().optional(), name: z.string().max(80).optional(), mirror: z.boolean().optional(),
+  page: PAGE.optional(), scope: z.enum(['page', 'default', 'all']).optional(),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  const eid = await editionId(pid, a.edition);
+  if (a.action === 'list') {
+    const pr = await call(`/api/project/${pid}`);
+    const e = pr.editions.find((x) => x.id === eid);
+    return text(JSON.stringify({ default: e.master || null, masters: (e.masters || []).map((m) => ({ id: m.id, name: m.name, mirror: m.mirror !== false, boxes: (m.boxes || []).length, shapes: (m.shapes || []).length, pages: e.pages.map((p, i) => ((p.master ?? e.master) === m.id ? i : null)).filter((i) => i != null) })) }, null, 1));
+  }
+  if (a.action === 'add') return text(JSON.stringify({ id: await op(pid, 'addMaster', { edition: eid, name: a.name }) }));
+  if (a.action === 'update') return text(await op(pid, 'updateMaster', { edition: eid, id: a.id, patch: { ...(a.name ? { name: a.name } : {}), ...(a.mirror != null ? { mirror: a.mirror } : {}) } }));
+  if (a.action === 'remove') return text(await op(pid, 'removeMaster', { edition: eid, id: a.id }));
+  const scope = a.scope === 'default' || a.scope === 'all' ? a.scope : null;
+  if (!scope && a.page == null) throw new Error('page or scope needed');
+  return text(await op(pid, 'setPageMaster', { edition: eid, page: a.page, id: a.id ?? null, scope }));
 });
 
 server.tool('format_text', 'Text and formatting of one text frame (page or cover): value, a named style, and direct overrides (same keys as set_text_style). Pass null-like empty string "" for a key to remove its override.', {

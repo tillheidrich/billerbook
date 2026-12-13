@@ -548,8 +548,8 @@ export function applyStylePreset(project, edId, presetId) {
 // value, style (id or null) and any style key (null removes the override).
 export function setTextProps(project, edId, target, index, patch) {
   const ed = getEdition(project, edId);
-  const key = target.box ? 'boxes' : 'texts';
-  const arr = target.cover ? (ed.coverDesign[key] ||= []) : (ed.pages[pageOwner(ed, target.page).owner][key] ||= []);
+  const key = target.box || target.master ? 'boxes' : 'texts';
+  const arr = target.master ? (masterById(ed, target.master).boxes ||= []) : target.cover ? (ed.coverDesign[key] ||= []) : (ed.pages[pageOwner(ed, target.page).owner][key] ||= []);
   if (target.box && !arr[index]) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
   const cur = { ...(arr[index] || { value: '' }) };
   for (const k of ['value', 'style', ...STYLE_KEYS]) {
@@ -700,6 +700,7 @@ export function updateFreeFrame(project, edId, page, index, rect) {
   const p = ed.pages[pageOwner(ed, page).owner];
   if (p.layout !== 'frei' || !p.frames?.[index]) return;
   const r = { ...p.frames[index], ...rect };
+  if ('angle' in rect) { const a = normAngle(rect.angle || 0); if (a) r.angle = a; else delete r.angle; }
   r.w = Math.max(0.02, Math.min(1, r.w)); r.h = Math.max(0.02, Math.min(1, r.h));
   p.frames[index] = r;
 }
@@ -944,13 +945,20 @@ export function addFreeImages(project, edId, page, keys, at = {}, aspectOf = () 
 }
 
 // ---------- 0.17: free text boxes on pages and the cover ----------
-function boxesOf(project, edId, target) {
+function holderOf(project, edId, target) {
   const ed = getEdition(project, edId);
-  if (target?.cover) return (ed.coverDesign ||= {}).boxes ||= [];
+  if (target?.master) return masterById(ed, target.master);
+  if (target?.cover) return (ed.coverDesign ||= {});
   const p = ed.pages[pageOwner(ed, Number(target?.page)).owner];
   if (!p) throw Object.assign(new Error(`no page ${target?.page}`), { status: 400 });
-  return (p.boxes ||= []);
+  return p;
 }
+function masterById(ed, id) {
+  const m = (ed.masters || []).find((x) => x.id === id);
+  if (!m) throw Object.assign(new Error(`no master ${id}`), { status: 400 });
+  return m;
+}
+const boxesOf = (project, edId, target) => (holderOf(project, edId, target).boxes ||= []);
 const clampN = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
 const normAngle = (a) => { let x = Number(a) % 360; if (x > 180) x -= 360; if (x <= -180) x += 360; return Math.round(x * 10) / 10; };
 export function addTextBox(project, edId, target, init = {}) {
@@ -974,4 +982,73 @@ export function removeTextBox(project, edId, target, index) {
   if (!arr[index]) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
   arr.splice(index, 1);
   return { boxes: arr.length };
+}
+
+// ---------- 0.18: lines and colour areas, master pages ----------
+const shapesOf = (project, edId, target) => (holderOf(project, edId, target).shapes ||= []);
+const HEX = /^#[0-9a-f]{6}$/i;
+function shapePatch(b, patch) {
+  if (patch.type && ['rect', 'ellipse', 'line'].includes(patch.type)) b.type = patch.type;
+  for (const [k, lo, hi] of [['x', -0.5, 1.5], ['y', -0.5, 1.5], ['w', 0.002, 1.5], ['h', 0.002, 1.5], ['sw', 0, 20], ['opacity', 0.05, 1]]) if (patch[k] != null) b[k] = clampN(patch[k], lo, hi, b[k]);
+  for (const k of ['fill', 'stroke']) if (k in patch) { if (patch[k] && HEX.test(patch[k])) b[k] = patch[k]; else if (!patch[k]) delete b[k]; }
+  if ('angle' in patch) { const a = normAngle(patch.angle || 0); if (a) b.angle = a; else delete b.angle; }
+  if ('front' in patch) { if (patch.front) b.front = true; else delete b.front; }
+  return b;
+}
+export function addShape(project, edId, target, init = {}) {
+  const arr = shapesOf(project, edId, target);
+  if (arr.length >= 100) throw Object.assign(new Error('at most 100 shapes per page'), { status: 400 });
+  const type = ['rect', 'ellipse', 'line'].includes(init.type) ? init.type : 'rect';
+  const b = shapePatch(type === 'line' ? { type, x: 0.2, y: 0.5, w: 0.6, h: 0.02, stroke: '#1a1a1a', sw: 0.5 } : { type, x: 0.25, y: 0.3, w: 0.5, h: 0.3, fill: '#e0a458' }, init);
+  arr.push(b);
+  return arr.length - 1;
+}
+export function updateShape(project, edId, target, index, patch = {}) {
+  const b = shapesOf(project, edId, target)[index];
+  if (!b) throw Object.assign(new Error(`no shape ${index}`), { status: 400 });
+  return shapePatch(b, patch);
+}
+export function removeShape(project, edId, target, index) {
+  const arr = shapesOf(project, edId, target);
+  if (!arr[index]) throw Object.assign(new Error(`no shape ${index}`), { status: 400 });
+  arr.splice(index, 1);
+  return { shapes: arr.length };
+}
+
+export function addMaster(project, edId, name = '') {
+  const ed = getEdition(project, edId);
+  ed.masters ||= [];
+  if (ed.masters.length >= 20) throw Object.assign(new Error('at most 20 master pages'), { status: 400 });
+  const id = `m${rid()}`;
+  ed.masters.push({ id, name: String(name || `Master ${String.fromCharCode(65 + ed.masters.length)}`).slice(0, 80), boxes: [], shapes: [] });
+  return id;
+}
+export function updateMaster(project, edId, id, patch = {}) {
+  const m = masterById(getEdition(project, edId), id);
+  if (typeof patch.name === 'string' && patch.name.trim()) m.name = patch.name.trim().slice(0, 80);
+  if ('mirror' in patch) { if (patch.mirror === false) m.mirror = false; else delete m.mirror; }
+  return m;
+}
+export function removeMaster(project, edId, id) {
+  const ed = getEdition(project, edId);
+  masterById(ed, id);
+  ed.masters = ed.masters.filter((m) => m.id !== id);
+  if (ed.master === id) delete ed.master;
+  for (const p of ed.pages) if (p.master === id) delete p.master;
+  return { masters: ed.masters.length };
+}
+// page: one page; scope 'default' sets the edition's master for pages without their own choice,
+// 'all' clears own choices too. id null/'' = no master ('none' on a page overrides the default).
+export function setPageMaster(project, edId, { page = null, id = null, scope = null } = {}) {
+  const ed = getEdition(project, edId);
+  if (id && id !== 'none') masterById(ed, id);
+  if (scope === 'default' || scope === 'all') {
+    if (id && id !== 'none') ed.master = id; else delete ed.master;
+    if (scope === 'all') for (const p of ed.pages) delete p.master;
+    return { master: ed.master || null };
+  }
+  const p = ed.pages[Number(page)];
+  if (!p) throw Object.assign(new Error(`no page ${page}`), { status: 400 });
+  if (id == null || id === '') delete p.master; else p.master = id;
+  return { page, master: p.master ?? null };
 }

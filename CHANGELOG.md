@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0 – 13 Dec 2026
+
+- **Rotate photos (like Saal):** in a free layout every photo frame turns by any angle (slider, −90°, 0°, 90°). The photo turns with its frame in the editor, the previews, the PDF and IDML.
+- **Lines and colour areas:** "+ Area" and "+ Line" on every page and on the cover. Rectangle, ellipse or line with fill, stroke, stroke width, opacity and angle, behind or in front of the photos. Click and drag to move (snaps like text boxes, Alt: no snapping), the corner resizes, the round handle rotates. Printed as vectors in the PDF and as Rectangle, Oval and GraphicLine in IDML.
+- **Master pages:** a new "Master pages" view. A master page carries lines, areas and texts, for example a running head or the page number with `{page}` and `{pages}`. Use it for all pages or pick it per page (or "None"); left pages show it mirrored unless you switch that off.
+- **Move several frames at once:** Shift-click frames in a free layout, then drag one of them with ✥ or Alt: the others follow.
+- MCP: new `shapes` and `master_pages`, `text_boxes` works on master pages, `edit_frames` takes `angle`. 55 tools.
+
+Tests: `test/v018.mjs`.
+
 ## 0.17.0 – 13 Dec 2026
 
 - **Zoom like Lightroom and InDesign:** zoom bar under the pages (−, percentage of real size, +, Fit, 1:1), Cmd/Ctrl + plus / minus / 0 / 1, pinch on the trackpad or Cmd/Ctrl + scroll zooms around the pointer; scroll or drag the empty area to pan. The View menu no longer zooms the whole window.

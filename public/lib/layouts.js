@@ -228,7 +228,7 @@ export const LAYOUTS = {
   auto: { group: 'auto', slots: 'auto', build: (c) => justify(c.aspects, contentBox(c), c.g, c.variant) },
   frei: {
     group: 'custom', slots: 'auto',
-    build: (c) => (c.custom || []).map((f) => ({ kind: f.kind || 'image', role: f.role, x: f.x * c.W, y: f.y * c.H, w: f.w * c.W, h: f.h * c.H })),
+    build: (c) => (c.custom || []).map((f) => ({ kind: f.kind || 'image', role: f.role, x: f.x * c.W, y: f.y * c.H, w: f.w * c.W, h: f.h * c.H, ...(Number(f.angle) ? { angle: Number(f.angle) } : {}) })),
   },
 
   // ---- More single-page layouts (0.14) ----
@@ -581,9 +581,16 @@ export function buildFrames(ed, ownerIndex, aspectOf = () => null, { cell = true
   const frames = L.build(ctx);
   if (mirror) for (const f of frames) f.x = ctx.W - f.x - f.w;
   let k = 0, t = 0;
-  const out = frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
+  let out = frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
   if (cell) for (const f of out) if (f.kind === 'image') applyCell(f, p.slots?.[f.slot]);
-  if (boxes) appendBoxes(out, p.boxes, ctx.W, ctx.H);
+  out.forEach((f, i) => { f.li = i; });
+  if (boxes) {
+    // Order = drawing order: master shapes, shapes behind photos, layout, shapes in front, master texts, text boxes.
+    const master = masterParts(ed, ownerIndex, spread);
+    out = [...master.filter((f) => f.kind === 'shape'), ...appendShapes([], p.shapes, ctx.W, ctx.H, false), ...out,
+      ...appendShapes([], p.shapes, ctx.W, ctx.H, true), ...master.filter((f) => f.kind !== 'shape')];
+    appendBoxes(out, p.boxes, ctx.W, ctx.H);
+  }
   return out;
 }
 
@@ -701,8 +708,10 @@ export function coverFrames(ed, aspectOf = () => null) {
   const L = COVER_LAYOUTS[ed.coverDesign?.layout] || COVER_LAYOUTS['cover-front'];
   let k = 0, t = 0;
   const frames = L.build(cs).map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
-  appendBoxes(frames, ed.coverDesign?.boxes, cs.W, cs.H);
-  return { cs, frames };
+  const sh = ed.coverDesign?.shapes;
+  const all = [...appendShapes([], sh, cs.W, cs.H, false), ...frames, ...appendShapes([], sh, cs.W, cs.H, true)];
+  appendBoxes(all, ed.coverDesign?.boxes, cs.W, cs.H);
+  return { cs, frames: all };
 }
 
 // Layouts that hold the same number of photos as the page (for "shuffle").
@@ -766,3 +775,44 @@ export function appendBoxes(out, boxes, W, H) {
   return out;
 }
 export const textOf = (c, f) => (f.box != null ? c?.boxes?.[f.box] : c?.texts?.[f.text]);
+
+// Lines and colour areas (0.18): rect, ellipse or line, behind the photos (default) or in front.
+export const SHAPE_TYPES = ['rect', 'ellipse', 'line'];
+export function appendShapes(out, shapes, W, H, front = null) {
+  (Array.isArray(shapes) ? shapes : []).forEach((s, i) => {
+    if (!s || (front != null && !!s.front !== front)) return;
+    out.push({ kind: 'shape', type: SHAPE_TYPES.includes(s.type) ? s.type : 'rect', x: num(s.x, 0.1) * W, y: num(s.y, 0.1) * H, w: num(s.w, 0.3) * W, h: num(s.h, 0.2) * H,
+      angle: num(s.angle, 0), fill: s.fill || null, stroke: s.stroke || null, sw: num(s.sw, 0), opacity: num(s.opacity, 1), front: !!s.front, shape: i });
+  });
+  return out;
+}
+
+// Master pages (0.18): shapes and text boxes shown on every page that uses the master. Left pages
+// mirror the master (outer stays outer) unless master.mirror is false. Placeholders: {page}, {pages}.
+export function masterOf(ed, i) {
+  const id = ed.pages[i]?.master ?? ed.master;
+  return id ? (ed.masters || []).find((m) => m.id === id) || null : null;
+}
+export function masterText(ed, i, v) {
+  const from = Math.max(1, Math.round(num(ed.pageNumberFrom, 1)));
+  const nr = i + 1 >= from ? String(Math.round(num(ed.pageNumberStart, 1)) + i + 1 - from) : '';
+  return String(v || '').replace(/\{page\}/g, nr).replace(/\{pages\}/g, String(ed.pages.length));
+}
+function masterParts(ed, ownerIndex, spread) {
+  const out = [];
+  let mi = 0;
+  for (const [i, x0] of spread ? [[ownerIndex, 0], [ownerIndex + 1, ed.w]] : [[ownerIndex, 0]]) {
+    if (i >= ed.pages.length) continue;
+    const m = masterOf(ed, i);
+    if (!m) continue;
+    const flip = i % 2 === 1 && m.mirror !== false;
+    const place = (f) => { if (flip) { f.x = ed.w - f.x - f.w; if (f.angle) f.angle = -f.angle; } f.x += x0; return f; };
+    for (const s of appendShapes([], m.shapes, ed.w, ed.h)) out.push(place({ ...s, master: true }));
+    for (const b of appendBoxes([], m.boxes, ed.w, ed.h)) {
+      const src = m.boxes[b.box];
+      const align = flip && src.align === 'left' ? 'right' : flip && src.align === 'right' ? 'left' : src.align;
+      out.push(place({ ...b, box: undefined, master: true, mi: mi++, page: i, tx: { ...src, ...(align ? { align } : {}), value: masterText(ed, i, src.value) } }));
+    }
+  }
+  return out;
+}

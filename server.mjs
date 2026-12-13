@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as ops from './public/lib/ops.js';
 import { loadProfiles, saveProfile, deleteProfile, providers, readCoverTemplate } from './lib/profiles.mjs';
-import { LAYOUT_ORDER, COVER_ORDER, coverFrames, pageOwner, buildFrames, suggestLayouts } from './public/lib/layouts.js';
+import { LAYOUT_ORDER, COVER_ORDER, coverFrames, pageOwner, buildFrames, suggestLayouts, appendBoxes } from './public/lib/layouts.js';
 import { findProvider, profileFromEdition } from './public/lib/providers.js';
 import { spineOf, coverSpec, luminance } from './public/lib/geometry.js';
 import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, DATA } from './lib/store.mjs';
@@ -128,6 +128,13 @@ const OPS = {
   addTextBox: (p, a) => ops.addTextBox(p, a.edition, a.target || { page: a.page }, a.init || {}),
   updateTextBox: (p, a) => ops.updateTextBox(p, a.edition, a.target || { page: a.page }, a.index, a.patch || {}),
   removeTextBox: (p, a) => ops.removeTextBox(p, a.edition, a.target || { page: a.page }, a.index),
+  addShape: (p, a) => ops.addShape(p, a.edition, a.target || { page: a.page }, a.init || {}),
+  updateShape: (p, a) => ops.updateShape(p, a.edition, a.target || { page: a.page }, a.index, a.patch || {}),
+  removeShape: (p, a) => ops.removeShape(p, a.edition, a.target || { page: a.page }, a.index),
+  addMaster: (p, a) => ops.addMaster(p, a.edition, a.name),
+  updateMaster: (p, a) => ops.updateMaster(p, a.edition, a.id, a.patch || {}),
+  removeMaster: (p, a) => ops.removeMaster(p, a.edition, a.id),
+  setPageMaster: (p, a) => ops.setPageMaster(p, a.edition, { page: a.page, id: a.id, scope: a.scope }),
   setTone: (p, a) => ops.setTone(p, a.edition, a.target || { page: a.page }, a.slot, a.tone, a.strength),
   // Own fonts: copied into the data folder so the project keeps working if the original moves.
   addFont: (p, a) => {
@@ -745,14 +752,20 @@ async function route(req, res) {
     const idx = Number(url.searchParams.get('frame'));
     const box = url.searchParams.get('box') === '1';
     let frames, tx, bg;
-    if (url.searchParams.get('cover')) {
+    const mf = url.searchParams.get('mf') === '1', mid = url.searchParams.get('master');
+    if (mid) {
+      const m = (ed.masters || []).find((x) => x.id === mid);
+      if (!m) throw httpError(404, 'no such master');
+      frames = appendBoxes([], m.boxes, ed.w, ed.h); tx = m.boxes?.[idx]; bg = '#ffffff';
+    } else if (url.searchParams.get('cover')) {
       frames = coverFrames(ed).frames; tx = (box ? ed.coverDesign?.boxes : ed.coverDesign?.texts)?.[idx]; bg = ed.coverDesign?.bg || '#ffffff';
     } else {
       const own = pageOwner(ed, Number(url.searchParams.get('page')));
       frames = buildFrames(ed, own.owner); const pg = ed.pages[own.owner]; tx = (box ? pg.boxes : pg.texts)?.[idx]; bg = pg.bg || ed.bg || '#ffffff';
     }
     // A box is drawn unturned here: the editor turns the whole frame with CSS.
-    const f = frames.find((x) => x.kind === 'text' && (box ? x.box === idx : x.text === idx));
+    const f = frames.find((x) => x.kind === 'text' && (mf ? x.master && x.mi === idx : box || mid ? x.box === idx : x.text === idx));
+    if (mf && f) tx = f.tx;
     if (!f) throw httpError(404, 'no such text frame');
     let body = '', overflow = false;
     if (tx?.value?.trim()) {
