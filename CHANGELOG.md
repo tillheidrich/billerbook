@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.2 – 13 Dec 2026
+
+Independent security review (gate G3): passed, no critical finding. Fixed anyway:
+- A .billerbook package could point the edition's ICC profile at any file on the Mac, which a CMYK export would embed. Package import now drops ICC paths, and only real ICC files (signature `acsp`, at most 5 MB) are embedded.
+- Edition sizes and margins must be plain numbers (they end up in editor markup).
+- Web import: 2 GB budget per import; local files only from a local HTML page; `fec0::/10` blocked.
+- .billerbook packages unpack to at most 4 GB.
+- Free-frame operations accept integer frame numbers only.
+
+Tests: `test/g3.mjs`.
+
 ## 0.16.1 – 13 Dec 2026
 
 - HTML book: spreads show the gutter in the middle; a single inner page sits where it does in the printed book (page 1 on the right, a last even page on the left). Phones held upright still turn the book into single pages.

@@ -1,0 +1,27 @@
+// G3 review 13 Dec 2026 (independent): fixes for findings 1–6.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const { isIccFile, effectiveIcc } = await import('../lib/icc.mjs');
+const { checkProject } = await import('../public/lib/safe.js');
+const ops = await import('../public/lib/ops.js');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-g3-'));
+const fake = path.join(tmp, 'id_rsa'); fs.writeFileSync(fake, 'x'.repeat(400));
+assert.equal(isIccFile(fake), false, 'a non-ICC file is no profile');
+assert.notEqual(effectiveIcc({ icc: fake }).file, fake, 'export never embeds a non-ICC file');
+assert.equal(isIccFile('/dev/zero'), false);
+const icc = Buffer.alloc(200); icc.write('acsp', 36, 'latin1'); const good = path.join(tmp, 'p.icc'); fs.writeFileSync(good, icc);
+assert.equal(isIccFile(good), true);
+const p = { editions: [{ id: 'e', w: '"><a>', h: 297, pages: [{ layout: 'frei', frames: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.2 }], slots: [null], texts: [] }] }] };
+assert.equal(checkProject(p).length, 1, 'non-numeric width is reported');
+checkProject(p, { fix: true }); assert.equal(p.editions[0].w, 210);
+ops.alignFreeFrames(p, 'e', 0, ['__proto__', 'constructor'], 'left');
+assert.equal([].x, undefined, 'no prototype pollution');
+assert.throws(() => ops.moveFreeFrame(p, 'e', 0, '0', 'back'), /no frame/);
+const src = fs.readFileSync(new URL('../lib/package.mjs', import.meta.url), 'utf8');
+assert.match(src, /delete e\.icc/, 'package import drops icc paths');
+const hi = fs.readFileSync(new URL('../lib/htmlimport.mjs', import.meta.url), 'utf8');
+assert.match(hi, /local file in a web page/); assert.match(hi, /import too large/);
+fs.rmSync(tmp, { recursive: true, force: true });
+console.log('ok G3 fixes: ICC paths from packages dropped, only real ICC files embedded, geometry numbers, integer frame indices, web import budget, no file: images from web pages');

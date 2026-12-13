@@ -847,7 +847,7 @@ function freePage(project, edId, page) {
   if (p?.layout !== 'frei') throw Object.assign(new Error('the page needs a free layout (edit_frames convert)'), { status: 400 });
   return { ed, p };
 }
-const pickFrames = (p, indices) => [...new Set(Array.isArray(indices) ? indices : [])].map((i) => p.frames[i]).filter(Boolean);
+const pickFrames = (p, indices) => [...new Set(Array.isArray(indices) ? indices.filter(Number.isInteger) : [])].map((i) => p.frames[i]).filter(Boolean);
 
 // One frame aligns to the page margins, several to the box around them.
 export function alignFreeFrames(project, edId, page, indices, mode) {
@@ -886,7 +886,7 @@ export function distributeFreeFrames(project, edId, page, indices, axis = 'h') {
 // Stacking order. Photos and texts are bound to their frames by order, so they move along.
 export function moveFreeFrame(project, edId, page, index, to = 'front') {
   const { p } = freePage(project, edId, page);
-  if (!p.frames[index]) throw Object.assign(new Error(`no frame ${index}`), { status: 400 });
+  if (!Number.isInteger(index) || !p.frames[index]) throw Object.assign(new Error(`no frame ${index}`), { status: 400 });
   let si = 0, ti = 0;
   const items = p.frames.map((f) => ((f.kind || 'image') === 'image' ? { f, img: true, v: p.slots[si++] ?? null } : { f, img: false, v: p.texts[ti++] ?? { value: '' } }));
   const restS = p.slots.slice(si), restT = p.texts.slice(ti);

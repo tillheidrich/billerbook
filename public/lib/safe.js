@@ -16,6 +16,9 @@ export const safeColor = (v, fallback = '#ffffff') => (isColor(v) ? v.trim() : f
 export const safeNumber = (v, d = 1, min = 0, max = 1) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 
 // Returns a list of problems ({ path, value }); fix=true repairs them in place (drops the value).
+// Edition geometry with fallbacks, used where a value ends up in SVG/HTML markup.
+const GEOMETRY = { w: 210, h: 297, bleed: 3, safety: 5, margin: 12, gutter: 6, gap: 4, ppi: 300 };
+
 export function checkProject(project, { fix = false } = {}) {
   const problems = [];
   const walk = (o, at) => {
@@ -39,6 +42,7 @@ export function checkProject(project, { fix = false } = {}) {
       if (/^editions\.\d+\.pages\.\d+$/.test(at) && k === 'mirror' && v != null && typeof v !== 'boolean') { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
       if (/^editions\.\d+$/.test(at) && ['pageNumberFrom', 'pageNumberTo', 'pageNumberStart'].includes(k) && v != null && !(Number.isInteger(v) && v >= 0 && v <= 9999)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
       if (/^editions\.\d+$/.test(at) && k === 'layoutGrid' && v != null && !(typeof v === 'object' && [v.cols, v.rows].every((x) => x == null || (Number.isInteger(x) && x >= 1 && x <= 24)) && (v.gap == null || (Number.isFinite(v.gap) && v.gap >= 0 && v.gap <= 50)))) { problems.push({ path: here, value: '[grid]' }); if (fix) delete o[k]; continue; }
+      if (/^editions\.\d+$/.test(at) && GEOMETRY[k] != null && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 5000)) { problems.push({ path: here, value: '[number]' }); if (fix) { const x = Number(v); o[k] = Number.isFinite(x) && x >= 0 && x <= 5000 ? x : GEOMETRY[k]; } continue; }
       if (k === 'toneStrength' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1)) { problems.push({ path: here, value: v }); if (fix) o[k] = safeNumber(v); continue; }
       // A page subset only exists while exporting; a stored one is never legitimate.
       if (k === 'subset' && /^editions\.\d+$/.test(at)) { problems.push({ path: here, value: '[subset]' }); if (fix) delete o[k]; continue; }
