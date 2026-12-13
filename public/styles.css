@@ -242,7 +242,7 @@ input[type="range"] { width: 100%; accent-color: var(--safelight); }
 .pf button { text-align: left; border: 0; background: none; padding: 4px 6px; border-radius: 4px; cursor: pointer; color: var(--text-2); display: flex; gap: 8px; }
 .pf button:hover { background: var(--ink-2); color: var(--text-1); }
 .pf .lv { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex: none; }
-.pf .lv.warn { background: var(--warn); } .pf .lv.error { background: var(--error); }
+.pf .lv.warn { background: var(--warn); } .pf .lv.info { background: currentColor; opacity: .35; } .pf .lv.error { background: var(--error); }
 .okline { color: var(--ok); }
 
 /* Strip */

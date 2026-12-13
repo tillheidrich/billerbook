@@ -22,6 +22,7 @@ import { renderOverview, exportOverview } from './lib/overview.mjs';
 import { exportIdml } from './lib/idml.mjs';
 import { listCaptureOneCollections, captureOneVariants, PRINTABLE as C1_PRINTABLE } from './lib/captureone.mjs';
 import { extraChecks } from './lib/checks.mjs';
+import { printProfiles, defaultPrintProfile } from './lib/icc.mjs';
 import { exportImages, exportCarousel, exportEpub, writeFileList, collectOriginals, usedFiles, exportHtml, exportCbz, subsetEdition } from './lib/exports.mjs';
 import { FONT_DIR, inspectFontFile, readFontBuffer, systemFonts, systemFontDirs, textFrameCommands, svgPath } from './lib/fonts.mjs';
 import { fontFaceCss, allFamilies, STYLE_PRESETS, resolveStyle } from './public/lib/text.js';
@@ -309,7 +310,7 @@ function startExport(project, edId, { parts = ['interior', 'cover'], preview = f
       let offset = 0;
       const prog = (d) => { job.done = offset + d; };
       const title = `${project.name} – ${ed.name}`;
-      const step = async (name, fn) => { job.step = name; const r = await fn(); job.files.push({ part: name, ...r }); offset += weights[name] || 0; job.done = offset; };
+      const step = async (name, fn) => { job.step = name; const r = await fn(); let bytes; try { if (r?.file) bytes = fs.statSync(r.file).size; } catch {} job.files.push({ part: name, ...r, bytes }); offset += weights[name] || 0; job.done = offset; };
       if (parts.includes('interior')) await step('interior', () => exportInterior({ ed, pool: pool.map, project, file: path.join(dir, `${base}_interior.pdf`), preview, title, onProgress: prog }));
       if (parts.includes('cover') && hasCover) await step('cover', () => exportCover({ ed, pool: pool.map, project, file: path.join(dir, `${base}_cover.pdf`), preview, title: `${title} – Umschlag` }));
       if (parts.includes('proof')) {
@@ -363,16 +364,6 @@ const leanItem = (it, u) => ({
   w: it.w, h: it.h, hasFile: !!it.file, estimated: !!it.estimated, source: it.source, caption: it.caption || '', focal: it.focal,
   used: u ? Object.fromEntries(u.get(it.key) || []) : undefined,
 });
-const ICC_CANDIDATES = [
-  '/Library/Application Support/Adobe/Color/Profiles/Recommended/CoatedFOGRA39.icc',
-  '/Library/Application Support/Adobe/Color/Profiles/Recommended/PSOCoated_v3.icc',
-  '/Library/ColorSync/Profiles/ISOcoated_v2_eci.icc',
-  '/Library/ColorSync/Profiles/PSOcoated_v3.icc',
-  path.join(os.homedir(), 'Library/ColorSync/Profiles/ISOcoated_v2_eci.icc'),
-  path.join(os.homedir(), 'Library/ColorSync/Profiles/PSOcoated_v3.icc'),
-  path.join(os.homedir(), 'Library/ColorSync/Profiles/CoatedFOGRA39.icc'),
-  'C:/Windows/System32/spool/drivers/color/ISOcoated_v2_eci.icc',
-];
 function osascript(script) {
   return new Promise((resolve, reject) => execFile('osascript', ['-e', script], (err, out) => (err ? reject(err) : resolve(out.trim()))));
 }
@@ -481,7 +472,7 @@ async function route(req, res) {
   if (p === '/api/system') {
     return json(res, {
       app: 'Billerbook', version: PKG.version, platform: process.platform, data: DATA, node: process.version, mcp: mcpConfig(),
-      icc: ICC_CANDIDATES.filter((f) => fs.existsSync(f)),
+      icc: printProfiles(), iccDefault: defaultPrintProfile(),
       providers: providers(), layouts: LAYOUT_ORDER, coverLayouts: COVER_ORDER,
     });
   }
@@ -582,9 +573,10 @@ async function route(req, res) {
       const b = await body(req);
       const r = await withProject(id, (cur) => {
         if (b.baseVersion != null && b.baseVersion !== cur.version) throw httpError(409, 'conflict');
-        const keepId = cur.id;
+        // Remember id and version before clearing: saveProject counts on from cur.version.
+        const keepId = cur.id, keepVersion = cur.version;
         for (const k of Object.keys(cur)) delete cur[k];
-        Object.assign(cur, b.project, { id: keepId, version: cur.version });
+        Object.assign(cur, b.project, { id: keepId, version: keepVersion });
       }, by);
       return json(res, { version: r.project.version });
     }
@@ -808,7 +800,7 @@ async function route(req, res) {
   if (p === '/api/pick' && req.method === 'POST') {
     const b = await body(req);
     if (process.platform !== 'darwin') throw httpError(501, 'native picker only on macOS');
-    const prompt = (b.prompt || '').replace(/"/g, "'");
+    const prompt = String(b.prompt || '').replace(/["\\]/g, "'").slice(0, 200);
     const script = b.kind === 'file' ? `POSIX path of (choose file with prompt "${prompt}")` : `POSIX path of (choose folder with prompt "${prompt}")`;
     try { return json(res, { path: (await osascript(script)).replace(/\/$/, '') }); } catch { return json(res, { path: null }); }
   }
@@ -829,12 +821,12 @@ async function route(req, res) {
   }
   if (p.startsWith('/fonts/')) {
     const ff = path.join(FONT_DIR, decodeURIComponent(p.slice(7)));
-    if (!ff.startsWith(FONT_DIR) || !fs.existsSync(ff)) { res.writeHead(404); return res.end(); }
+    if (!inside(FONT_DIR, ff) || !fs.existsSync(ff)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { 'content-type': MIME[path.extname(ff)] || 'application/octet-stream', 'cache-control': 'public, max-age=604800' });
     return fs.createReadStream(ff).pipe(res);
   }
   let f = path.join(PUBLIC, decodeURIComponent(p === '/' ? '/index.html' : p));
-  if (!f.startsWith(PUBLIC)) throw httpError(403, 'forbidden');
+  if (!inside(PUBLIC, f)) throw httpError(403, 'forbidden');
   try {
     const st = await fsp.stat(f);
     if (st.isDirectory()) f = path.join(f, 'index.html');
@@ -843,6 +835,12 @@ async function route(req, res) {
     res.writeHead(200, head);
     fs.createReadStream(f).pipe(res);
   } catch { res.writeHead(404); res.end('not found'); }
+}
+
+// True when `file` lies inside `dir` (not merely starts with the same characters).
+function inside(dir, file) {
+  const rel = path.relative(dir, file);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 function sameOrigin(req, hostHeader) {

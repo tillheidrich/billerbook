@@ -1,8 +1,22 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import fs from 'node:fs';
-const dir = process.argv[2];
-const env = { ...process.env, BILLERBOOK_PORT: '4599', BILLERBOOK_DATA: '/tmp/fbs-mcp/data', BILLERBOOK_CACHE: '/tmp/fbs-mcp/cache' };
+import path from 'node:path';
+import sharp from 'sharp';
+// MCP end to end over stdio. Without an argument it makes its own photo folder, so it runs in npm test.
+fs.rmSync('/tmp/fbs-mcp', { recursive: true, force: true });
+fs.mkdirSync('/tmp/fbs-mcp/out', { recursive: true });
+let dir = process.argv[2];
+if (!dir) {
+  dir = '/tmp/fbs-mcp/photos';
+  fs.mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < 16; i++) {
+    const [w, h] = i % 3 === 2 ? [1600, 2400] : [2400, 1600];
+    await sharp({ create: { width: w, height: h, channels: 3, background: ['#b45', '#48a', '#6a5', '#c93'][i % 4] } })
+      .jpeg({ quality: 80 }).withExif({ IFD0: {}, IFD2: { DateTimeOriginal: `2026:0${1 + (i % 6)}:1${i % 9} 12:00:00` } }).toFile(path.join(dir, `IMG_${String(i).padStart(3, '0')}.jpg`));
+  }
+}
+const env = { ...process.env, BILLERBOOK_PORT: String(4600 + Math.floor(Math.random() * 300)), BILLERBOOK_DATA: '/tmp/fbs-mcp/data', BILLERBOOK_CACHE: '/tmp/fbs-mcp/cache' };
 const c = new Client({ name: 't', version: '1' });
 await c.connect(new StdioClientTransport({ command: 'node', args: ['--disable-warning=ExperimentalWarning', 'mcp.mjs'], env }));
 const tools = await c.listTools(); console.log('tools', tools.tools.length, tools.tools.map((t) => t.name).join(' '));
@@ -40,5 +54,6 @@ const used = JSON.parse((await call('list_used_files', { project: 'MCP Test', ed
 const ex2 = JSON.parse((await call('export_pdf', { project: 'MCP Test', edition: 'Hardcover', parts: ['proof', 'screen', 'filelist', 'epub'], out_dir: '/tmp/fbs-mcp/out2' })).text); console.log('export 0.11', ex2.state, ex2.files.map((f) => f.part).join(','));
 if (ex2.state !== 'done') throw new Error(ex2.error);
 // UI smoke: static + api
-for (const u of ['/', '/app.js', '/api/system', `/api/project/${p.id}/pool`, '/api/fonts.css', '/fonts/eb-garamond/eb-garamond-latin-400-normal.woff', `/api/design-catalog?p=${p.id}`]) { const r = await fetch(`http://127.0.0.1:4599${u}`); console.log(u, r.status); }
+for (const u of ['/', '/app.js', '/api/system', `/api/project/${p.id}/pool`, '/api/fonts.css', '/fonts/eb-garamond/eb-garamond-latin-400-normal.woff', `/api/design-catalog?p=${p.id}`]) { const r = await fetch(`http://127.0.0.1:${env.BILLERBOOK_PORT}${u}`); console.log(u, r.status); }
+console.log('ok mcp over stdio: tools, projects, layout, export, UI smoke');
 await c.close(); process.exit(0);

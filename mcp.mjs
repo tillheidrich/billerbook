@@ -348,7 +348,7 @@ server.tool('add_edition', 'Add an edition (another version of the same book, e.
   return text({ id: ed.id, name: ed.name, pages: ed.pages.length });
 });
 
-server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center), sharpen (none|low|standard|high).', {
+server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
   project: P, edition: E, settings: z.record(z.string(), z.any()),
 }, async (a) => {
   if (remote && 'icc' in a.settings) remoteOnly('icc');

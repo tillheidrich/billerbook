@@ -1,5 +1,6 @@
+// Diagnose, kein Test: prüft per pdftoppm, ob CMYK-JPEGs mit Decode-Invertierung richtig im PDF landen (Rot muss rot bleiben).
 import sharp from 'sharp';
-import { PdfWriter } from '../lib/pdf.mjs';
+import { PdfWriter } from '../../lib/pdf.mjs';
 import { execSync } from 'node:child_process';
 const red = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#d02020' } }).toColourspace('cmyk').withIccProfile('cmyk').jpeg({ quality: 95 }).toBuffer();
 const m = await sharp(red).metadata(); console.log('channels', m.channels, m.space);

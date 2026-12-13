@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.3 – 13 Dec 2026
+
+Fixes from an independent review (all eight findings)
+- **Colour profile:** a CMYK edition without a profile of its own now uses the first print profile on the computer (PSO Coated v3, FOGRA39 / ISO Coated v2) instead of libvips' generic CMYK, and names it in the PDF's output intent. The preflight says which profile is used, warns when there is none or when a chosen profile file is missing, and the edition settings show "Automatic: <profile>".
+- **Undo and saving:** saving from the editor reset the project's version to 1, so the first undo after auto-fill, a template or an AI change failed with "changed elsewhere", and the conflict check between editor and AI no longer held. The version now counts on, and undo/redo keep the current version.
+- **Page count:** for print shops without a known maximum the preflight reminds you to check the page count in the shop's order form (from 120 pages).
+- **File size:** the export shows the size of each PDF and gives a hint above 500 MB; new edition setting *Image quality in the PDF* with "Smaller file (JPEG 85)".
+- The chapter page layout has a name in English; README names the real number of MCP tools (51), checked by a test from now on.
+- Path checks for fonts and editor files compare real paths instead of string prefixes; the native picker prompt is sanitised further.
+- `test/mcp.mjs` makes its own photos and runs in `npm test`; `test/cmyk.mjs` moved to `scripts/dev/cmyk-probe.mjs` (a probe, not a test). New tests `test/review1213.mjs` and `test/docs.mjs`.
+
 ## 0.13.2 – 26 Nov 2026
 
 Fixes

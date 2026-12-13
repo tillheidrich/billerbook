@@ -81,13 +81,17 @@ function mutate(fn, { skipRender = false } = {}) {
   if (res?.removed?.length) toast(t('removed', { n: res.removed.length }));
   return res;
 }
+const mbText = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 function changed(skipRender) {
   S.usage = ops.usage(S.project);
   scheduleSave();
   if (!skipRender) renderAll();
 }
-function undo() { if (!S.hist.length) return; S.fut.push(snapshot()); S.project = JSON.parse(S.hist.pop()); fixIndexes(); changed(); }
-function redo() { if (!S.fut.length) return; S.hist.push(snapshot()); S.project = JSON.parse(S.fut.pop()); fixIndexes(); changed(); }
+// Undo and redo restore the content, not the version number: the server's version stays current,
+// otherwise the next save would be rejected as a conflict.
+function restore(snap) { const v = S.project.version; S.project = JSON.parse(snap); S.project.version = v; fixIndexes(); changed(); }
+function undo() { if (!S.hist.length) return; S.fut.push(snapshot()); restore(S.hist.pop()); }
+function redo() { if (!S.fut.length) return; S.hist.push(snapshot()); restore(S.fut.pop()); }
 function fixIndexes() {
   S.ed = Math.min(S.ed, S.project.editions.length - 1);
   S.spread = Math.min(S.spread, spreadsOf(ed().pages.length).length - 1);
@@ -879,7 +883,7 @@ function renderInspector() {
     const list = h('div', { class: 'pf' });
     for (const w of pf.warnings.slice(0, 80)) {
       list.append(h('button', {
-        onclick: () => { if (w.page != null) { S.spread = Math.floor((w.page + 1) / 2); S.page = w.page; S.view = 'pages'; S.sel = w.slot != null ? { kind: 'page', page: w.page, slot: w.slot } : null; renderAll(); } else if (w.code === 'no-spine') editionModal(e); },
+        onclick: () => { if (w.page != null) { S.spread = Math.floor((w.page + 1) / 2); S.page = w.page; S.view = 'pages'; S.sel = w.slot != null ? { kind: 'page', page: w.page, slot: w.slot } : null; renderAll(); } else if (['no-spine', 'icc-auto', 'icc-none', 'icc-file-missing', 'page-max-unknown'].includes(w.code)) editionModal(e); },
       }, h('span', { class: `lv ${w.level}` }), h('span', {}, `${w.page != null ? `${t('pageShort')} ${w.page + 1}: ` : ''}${t(`pf.${w.code}`, w.params || {})}`)));
     }
     sec.append(list);
@@ -1280,7 +1284,7 @@ function sourcesModal() {
 const lab = (o) => (o && typeof o === 'object' ? o[getLang()] || o.en : o || '');
 const SPEC_KEYS = ['provider', 'format', 'binding', 'w', 'h', 'paper', 'bleed', 'safety', 'glue', 'interior', 'blankEnds', 'pageMin', 'pageMax', 'pageStep',
   'colourWanted', 'spineTextMin', 'cover', 'spineRule', 'profileStatus'];
-const EDIT_KEYS = ['name', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'sharpen'];
+const EDIT_KEYS = ['name', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'sharpen', 'quality'];
 
 async function refreshProviders() {
   const list = await api('/api/profiles');
@@ -1321,7 +1325,7 @@ function editionModal(existing) {
       };
       const num = (key, label, step = 0.5) => h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input num', type: 'number', step, value: e[key] ?? '', onchange: (ev) => { e[key] = ev.target.value === '' ? null : Number(ev.target.value); draw(); } }));
       const cnum = (key, label) => h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input num', type: 'number', step: 0.1, value: e.cover?.[key] ?? 0, onchange: (ev) => { e.cover = { ...e.cover, [key]: Number(ev.target.value) || 0 }; draw(); } }));
-      const iccOpts = [['', t('noIcc')], ...S.sys.icc.map((p) => [p, p.split('/').pop()])];
+      const iccOpts = [['', S.sys.iccDefault ? t('iccAuto', { name: S.sys.iccDefault.split('/').pop().replace(/\.ic[cm]$/i, '') }) : t('noIcc')], ...S.sys.icc.map((p) => [p, p.split('/').pop()])];
       if (e.icc && !S.sys.icc.includes(e.icc)) iccOpts.push([e.icc, e.icc.split('/').pop()]);
       const preview = { ...e, pages: existing?.pages || [] };
       const sp = spineOf(preview), cs = coverSpec(preview);
@@ -1378,7 +1382,8 @@ function editionModal(existing) {
           num('ppi', t('resolution'), 10)),
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
-          h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; }))),
+          h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; })),
+          h('label', { class: 'field' }, h('span', {}, t('quality')), sel([['standard', t('qStandard')], ['compact', t('qCompact')]], e.quality || 'standard', (v) => { e.quality = v; }))),
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('fontLbl')), sel((S.catalog?.families || []).map((f) => [f.id, f.name]), resolveStyle(e, 'body').family, (v) => { e.font = v; })),
           h('label', { class: 'field' }, h('span', {}, t('pageBg')), h('input', { class: 'input', type: 'color', value: e.bg || '#ffffff', onchange: (ev) => { e.bg = ev.target.value; } }))),
@@ -1498,7 +1503,7 @@ function exportModal() {
     const info = h('div', { class: 'muted' });
     const results = h('div', { class: 'list', style: { display: 'none' } });
     const label = (part, f) => {
-      if (part === 'interior' || part === 'cover') return `${t(part)} · ${f.size} · ${f.colorMode}`;
+      if (part === 'interior' || part === 'cover') return `${t(part)} · ${f.size} · ${f.colorMode}${f.bytes ? ` · ${mbText(f.bytes)}` : ''}${f.bytes > 500e6 ? ` · ${t('bigFile')}` : ''}`;
       if (part === 'filelist') return `${t('xFilelist')} · ${f.photos} ${t('photos')}${f.withoutFile ? ` · ${f.withoutFile} ${t('withoutFile')}` : ''}`;
       if (part === 'package') return `${t('xPackage')} · ${f.photos} ${t('photos')}`;
       if (part === 'html') return `${t('xHtml')} · ${f.spreads} ${t('spreads')}`;

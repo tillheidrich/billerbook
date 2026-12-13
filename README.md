@@ -58,7 +58,7 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Find your files again.** The file list (CSV and TXT) names every photo in an edition with page, frame, full path, Lightroom ID, effective resolution and tone. *Collect originals* copies them into one folder, named by page.
 
-**Ask your AI to lay it out.** Billerbook ships an MCP server with 46 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
+**Ask your AI to lay it out.** Billerbook ships an MCP server with 51 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
 
 **Light or dark.** The app follows the system setting or stays light or dark, in neutral greys without a colour cast so photos are judged correctly.
 

@@ -77,9 +77,10 @@ export function updateEdition(project, edId, patch) {
     delete ed.coverTemplate;
   }
   const allowed = ['name', 'w', 'h', 'binding', 'bleed', 'safety', 'glue', 'cover', 'spine', 'spinePerPage', 'pageStep',
-    'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'color', 'pageNumbers', 'sharpen',
+    'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'color', 'pageNumbers', 'sharpen', 'quality',
     'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid'];
   for (const k of allowed) if (k in patch && !['provider', 'format'].includes(k)) ed[k] = patch[k];
+  if (ed.quality != null && !['standard', 'compact'].includes(ed.quality)) ed.quality = 'standard';
   normalize(ed);
   return ed;
 }
