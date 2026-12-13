@@ -620,6 +620,32 @@ server.tool('set_text_style', 'Create or change a text style of an edition. styl
   return text(await op(pid, 'setTextStyle', { edition: eid, style: a.style, patch: a.remove ? null : patch }));
 });
 
+server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos and layout (a title on a photo, rotated text, a label anywhere); they stay when the layout changes. add returns the index; update moves or resizes (x, y, w, h as fractions 0–1 of the page, spread or whole cover canvas), rotates (angle in degrees, clockwise) and sets text and style overrides; remove deletes; list shows the boxes.', {
+  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
+  x: z.number().min(-0.5).max(1.5).optional(), y: z.number().min(-0.5).max(1.5).optional(), w: z.number().min(0.01).max(1.5).optional(), h: z.number().min(0.01).max(1.5).optional(),
+  angle: z.number().min(-360).max(360).optional(), value: z.string().max(5000).optional(), role: z.enum(['title', 'cover', 'caption', 'body', 'chapter', 'back']).optional(),
+  size: z.number().min(4).max(400).optional(), color: z.string().optional(), family: z.string().optional(), weight: z.number().min(100).max(900).optional(), italic: z.boolean().optional(),
+  align: z.enum(['left', 'center', 'right']).optional(), opacity: z.number().min(0.05).max(1).optional(), caps: z.boolean().optional(), tracking: z.number().optional(), leading: z.number().optional(),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  const eid = await editionId(pid, a.edition);
+  if (!a.cover && a.page == null) throw new Error('page or cover needed');
+  const target = a.cover ? { cover: true } : { page: a.page };
+  const style = {}; for (const k of ['size', 'color', 'family', 'weight', 'italic', 'align', 'opacity', 'caps', 'tracking', 'leading']) if (a[k] != null) style[k] = a[k];
+  if (a.action === 'list') {
+    const pr = await call(`/api/project/${pid}`);
+    const e = pr.editions.find((x) => x.id === eid);
+    return text(JSON.stringify((a.cover ? e.coverDesign?.boxes : e.pages[a.page]?.boxes) || [], null, 1));
+  }
+  if (a.action === 'remove') return text(await op(pid, 'removeTextBox', { edition: eid, target, index: a.index }));
+  let index = a.index;
+  if (a.action === 'add') index = await op(pid, 'addTextBox', { edition: eid, target, init: { x: a.x, y: a.y, w: a.w, h: a.h, angle: a.angle, value: a.value, role: a.role } });
+  else await op(pid, 'updateTextBox', { edition: eid, target, index, patch: { x: a.x, y: a.y, w: a.w, h: a.h, ...(a.angle != null ? { angle: a.angle } : {}), role: a.role } });
+  if (index == null) throw new Error('index needed');
+  if (Object.keys(style).length || (a.action === 'update' && a.value != null)) await op(pid, 'setTextProps', { edition: eid, target: { ...target, box: true }, index, patch: { ...style, ...(a.action === 'update' && a.value != null ? { value: a.value } : {}) } });
+  return text(JSON.stringify({ index }));
+});
+
 server.tool('format_text', 'Text and formatting of one text frame (page or cover): value, a named style, and direct overrides (same keys as set_text_style). Pass null-like empty string "" for a key to remove its override.', {
   project: P, edition: E, page: PAGE.optional(), cover: z.boolean().default(false), index: z.number().default(0),
   value: z.string().optional(), style: z.string().optional(),

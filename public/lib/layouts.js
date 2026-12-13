@@ -567,7 +567,7 @@ export function layoutCtx(ed, ownerIndex, aspects, spread) {
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 // Frames of the page that owns the layout, image frames numbered by slot.
-export function buildFrames(ed, ownerIndex, aspectOf = () => null, { cell = true } = {}) {
+export function buildFrames(ed, ownerIndex, aspectOf = () => null, { cell = true, boxes = true } = {}) {
   const p = ed.pages[ownerIndex];
   if (!p) return [];
   const L = LAYOUTS[p.layout] || LAYOUTS.leer;
@@ -583,6 +583,7 @@ export function buildFrames(ed, ownerIndex, aspectOf = () => null, { cell = true
   let k = 0, t = 0;
   const out = frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
   if (cell) for (const f of out) if (f.kind === 'image') applyCell(f, p.slots?.[f.slot]);
+  if (boxes) appendBoxes(out, p.boxes, ctx.W, ctx.H);
   return out;
 }
 
@@ -699,7 +700,9 @@ export function coverFrames(ed, aspectOf = () => null) {
   const cs = coverSpec(ed);
   const L = COVER_LAYOUTS[ed.coverDesign?.layout] || COVER_LAYOUTS['cover-front'];
   let k = 0, t = 0;
-  return { cs, frames: L.build(cs).map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ })) };
+  const frames = L.build(cs).map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
+  appendBoxes(frames, ed.coverDesign?.boxes, cs.W, cs.H);
+  return { cs, frames };
 }
 
 // Layouts that hold the same number of photos as the page (for "shuffle").
@@ -751,3 +754,15 @@ export function gridLines(ed, W, H) {
   for (let r = 0; r < rows; r++) { const a = m + r * (rh + gap); ys.push(a, a + rh); }
   return { xs, ys, cols, rows };
 }
+
+// Free text boxes (0.17): titles on photos, rotated text. They live above the layout in
+// page.boxes / coverDesign.boxes (fractions of the page, spread or cover), so a layout change keeps
+// them; each box carries its text and style like an entry of texts.
+export function appendBoxes(out, boxes, W, H) {
+  (Array.isArray(boxes) ? boxes : []).forEach((b, i) => {
+    if (!b) return;
+    out.push({ kind: 'text', role: typeof b.role === 'string' ? b.role : 'title', x: num(b.x, 0.3) * W, y: num(b.y, 0.4) * H, w: num(b.w, 0.4) * W, h: num(b.h, 0.12) * H, angle: num(b.angle, 0), box: i });
+  });
+  return out;
+}
+export const textOf = (c, f) => (f.box != null ? c?.boxes?.[f.box] : c?.texts?.[f.text]);

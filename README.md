@@ -38,6 +38,8 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Lightroom Classic, both ways.** Billerbook reads the catalog (also while Lightroom is open), uses your collections as the photo pool, shows Lightroom's previews and picks up captions. Books made in Lightroom's Book module can be imported with their pages, photo positions and crops. Billerbook itself never writes to the catalog. The optional Lightroom plug-in does, and only one thing: it keeps a collection per edition under *Billerbook* in the Collections panel, plus a *missing* collection with the photos that are not in the book yet. So you see in Lightroom which photos are in the book.
 
+**Zoom and free text.** Zoom the pages like in InDesign (Fit, 1:1, Cmd + plus/minus, pinch). Put text boxes anywhere on a page or the cover, on top of photos, and rotate them; they stay when you change the layout.
+
 **Free layout like a layout program.** Flip a photo, mirror a layout, Shift-click several free frames to align or distribute them, bring one to the front, snap frames to a column grid, type position and size in mm. Page numbers can start on any page with any first number. Drop photos on a page and choose: fitting layout, as background, or free frames where you dropped them.
 
 **Cells like in Lightroom.** Padding inside the cell, a photo border in any width and colour, rounded or round (oval) frames, per photo or for every photo of a page or the whole book. Text opacity, page numbers at the top or bottom, photo text from the caption, the file name or the capture date, and favourite layouts (right-click a layout).
@@ -64,7 +66,7 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Find your files again.** The file list (CSV and TXT) names every photo in an edition with page, frame, full path, Lightroom ID, effective resolution and tone. *Collect originals* copies them into one folder, named by page.
 
-**Ask your AI to lay it out.** Billerbook ships an MCP server with 52 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
+**Ask your AI to lay it out.** Billerbook ships an MCP server with 53 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
 
 **Light or dark.** The app follows the system setting or stays light or dark, in neutral greys without a colour cast so photos are judged correctly.
 

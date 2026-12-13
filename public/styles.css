@@ -379,3 +379,20 @@ img.bgthumb{width:48px;height:32px;object-fit:cover;border-radius:3px}
 .drop-menu button:hover, .drop-menu button:focus-visible { background: var(--safelight-soft); outline: none; }
 .arrange .row { flex-wrap: wrap; }
 .btn.icon { min-width: 30px; padding-inline: 6px; }
+
+/* 0.17: zoom, text boxes */
+.stage-scroll { position: absolute; inset: 0; overflow: auto; display: grid; }
+.stage-scroll.panning { cursor: grabbing; }
+.stage-canvas { margin: auto; padding: 44px 56px; }
+.zoombar { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 2px; padding: 3px; background: var(--ink-1); border: 1px solid var(--line-soft); border-radius: var(--r); z-index: 5; }
+.zoombar button { min-width: 28px; height: 26px; padding: 0 7px; border: 0; border-radius: calc(var(--r) - 2px); background: none; color: var(--text-2); cursor: pointer; font: inherit; font-size: 12px; }
+.zoombar button:hover { background: var(--ink-3); color: var(--text-1); }
+.zoombar .zv { min-width: 54px; }
+.text-frame.box { outline: 1px dashed transparent; transform-origin: 50% 50%; }
+.text-frame.box:hover, .text-frame.box.tsel { outline-color: var(--safelight); }
+.text-frame.box .handle.move { display: grid; opacity: 0; }
+.text-frame.box:hover .handle.move, .text-frame.box.tsel .handle.move { opacity: 1; }
+.text-frame.box .rz, .text-frame.box .rot { position: absolute; display: none; z-index: 4; }
+.text-frame.box:hover .rz, .text-frame.box.tsel .rz, .text-frame.box:hover .rot, .text-frame.box.tsel .rot { display: grid; }
+.text-frame.box .rz { right: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 2px; background: var(--safelight); cursor: nwse-resize; }
+.text-frame.box .rot { left: 50%; top: -26px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; place-items: center; font-size: 12px; background: var(--ink-2); color: var(--text-1); border: 1px solid var(--line); cursor: grab; }

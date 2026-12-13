@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 – 13 Dec 2026
+
+- **Zoom like Lightroom and InDesign:** zoom bar under the pages (−, percentage of real size, +, Fit, 1:1), Cmd/Ctrl + plus / minus / 0 / 1, pinch on the trackpad or Cmd/Ctrl + scroll zooms around the pointer; scroll or drag the empty area to pan. The View menu no longer zooms the whole window.
+- **Free text boxes on pages and the cover:** "+ Text box" puts a text above photos and layout (a title on a photo, a label anywhere). Move with ✥ (snaps to margins, middle and canon lines; Alt: no snapping), resize at the corner, rotate with the round handle (Shift: 15° steps) or in the inspector (−90°, 0°, 90°, slider). Font, size, colour, opacity and styles as for every text. Boxes stay when the layout changes and print as outlines in the PDF, the previews and IDML (rotated text frame).
+- MCP: new `text_boxes` (add, update, remove, list on a page or the cover), 53 tools.
+
+Fix
+- Text outlines in the editor did not refresh after a style change until the next redraw.
+
+Tests: `test/v017.mjs`.
+
 ## 0.16.3 – 13 Dec 2026
 
 The MCP server covers everything the app does (52 tools)

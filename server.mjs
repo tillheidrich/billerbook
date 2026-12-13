@@ -125,6 +125,9 @@ const OPS = {
   setTextStyle: (p, a) => ops.setTextStyle(p, a.edition, a.style, a.patch === undefined ? {} : a.patch),
   applyStylePreset: (p, a) => ops.applyStylePreset(p, a.edition, a.preset),
   setTextProps: (p, a) => ops.setTextProps(p, a.edition, a.target || { page: a.page }, a.index, a.patch || {}),
+  addTextBox: (p, a) => ops.addTextBox(p, a.edition, a.target || { page: a.page }, a.init || {}),
+  updateTextBox: (p, a) => ops.updateTextBox(p, a.edition, a.target || { page: a.page }, a.index, a.patch || {}),
+  removeTextBox: (p, a) => ops.removeTextBox(p, a.edition, a.target || { page: a.page }, a.index),
   setTone: (p, a) => ops.setTone(p, a.edition, a.target || { page: a.page }, a.slot, a.tone, a.strength),
   // Own fonts: copied into the data folder so the project keeps working if the original moves.
   addFont: (p, a) => {
@@ -740,20 +743,22 @@ async function route(req, res) {
     const pr = await loadProject(m[1]);
     const ed = ops.getEdition(pr, url.searchParams.get('edition') || 0);
     const idx = Number(url.searchParams.get('frame'));
+    const box = url.searchParams.get('box') === '1';
     let frames, tx, bg;
     if (url.searchParams.get('cover')) {
-      frames = coverFrames(ed).frames; tx = ed.coverDesign?.texts?.[idx]; bg = ed.coverDesign?.bg || '#ffffff';
+      frames = coverFrames(ed).frames; tx = (box ? ed.coverDesign?.boxes : ed.coverDesign?.texts)?.[idx]; bg = ed.coverDesign?.bg || '#ffffff';
     } else {
       const own = pageOwner(ed, Number(url.searchParams.get('page')));
-      frames = buildFrames(ed, own.owner); const pg = ed.pages[own.owner]; tx = pg.texts?.[idx]; bg = pg.bg || ed.bg || '#ffffff';
+      frames = buildFrames(ed, own.owner); const pg = ed.pages[own.owner]; tx = (box ? pg.boxes : pg.texts)?.[idx]; bg = pg.bg || ed.bg || '#ffffff';
     }
-    const f = frames.find((x) => x.kind === 'text' && x.text === idx);
+    // A box is drawn unturned here: the editor turns the whole frame with CSS.
+    const f = frames.find((x) => x.kind === 'text' && (box ? x.box === idx : x.text === idx));
     if (!f) throw httpError(404, 'no such text frame');
     let body = '', overflow = false;
     if (tx?.value?.trim()) {
       const st = resolveStyle(ed, f.role || 'body', tx);
       const local = { ...f, x: 0, y: 0 };
-      const r = textFrameCommands(pr, st, tx.value, local, { rotate: f.role === 'spine' });
+      const r = textFrameCommands(pr, st, tx.value, local, { rotate: f.role === 'spine' && f.box == null });
       overflow = r.overflow;
       body = `<path d="${svgPath(r.cmds, 1)}" fill="${safeColor(st.color, luminance(bg) < 0.45 ? '#ffffff' : '#1a1a1a')}"${st.opacity < 1 ? ` fill-opacity="${st.opacity}"` : ''}/>`;
     }

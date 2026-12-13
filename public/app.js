@@ -13,6 +13,7 @@ import { safeColor } from './lib/safe.js';
 // ---------- state ----------
 const CLIENT = ops.rid();
 const S = {
+  zoom: 1,
   sys: null, project: null, pool: [], poolMap: new Map(), usage: new Map(),
   ed: 0, spread: 0, page: null, sel: null, view: 'pages', filter: 'all', search: '', poolSel: new Set(),
   hist: [], fut: [], saveTimer: null, saving: false, pendingSave: false, preflight: null,
@@ -111,6 +112,8 @@ async function save() {
     const r = await api(`/api/project/${S.project.id}`, { method: 'PUT', body: { project: S.project, baseVersion: S.project.version } });
     S.project.version = r.version;
     S.pendingSave = false;
+    // Text outlines come from the server: load them again now that it has the new text and style.
+    document.querySelectorAll('img.text-svg').forEach((im) => { im.src = im.src.replace(/([?&]v=)\d+-/, `$1${r.version}-`); });
     setStatus(t('saved'));
     loadPreflight();
   } catch (e) {
@@ -361,7 +364,9 @@ function renderStage() {
   S.spread = clamp(S.spread, 0, spreads.length - 1);
   const [li, ri] = spreads[S.spread];
   const avW = st.clientWidth - 110, avH = st.clientHeight - 70;
-  const k = Math.max(0.5, Math.min(avW / (2 * e.w), avH / e.h));
+  const fitK = Math.max(0.5, Math.min(avW / (2 * e.w), avH / e.h));
+  S.fitK = fitK;
+  const k = fitK * S.zoom;
   const wrap = h('div', { class: 'spread', style: { width: `${2 * e.w * k}px`, height: `${e.h * k}px`, boxShadow: 'none' } });
   const lbl = li != null && ri != null ? t('pagesN', { a: li + 1, b: ri + 1 }) : t('pageN', { n: (li ?? ri) + 1 });
   st.append(h('div', { class: 'stage-label num' }, `${lbl} · ${e.w} × ${e.h} mm`));
@@ -373,9 +378,10 @@ function renderStage() {
     if (ri != null) wrap.append(pageEl(ri, e.w * k, k));
   }
   wrap.append(h('div', { class: 'fold', style: { left: `${e.w * k}px` } }));
-  st.append(wrap);
+  mountStage(st, wrap);
   if (S.spread > 0) st.append(h('button', { class: 'stage-nav prev', onclick: () => go(-1), 'aria-label': 'prev' }, '‹'));
   if (S.spread < spreads.length - 1) st.append(h('button', { class: 'stage-nav next', onclick: () => go(1), 'aria-label': 'next' }, '›'));
+  st.append(zoomBar(k));
 }
 function go(d) {
   const n = spreadsOf(ed().pages.length).length;
@@ -397,7 +403,7 @@ function pageEl(i, left, k, spread = false) {
   if (p.bgPhoto?.key) el.append(h('img', { class: 'bgphoto', src: thumbOf({ key: p.bgPhoto.key, tone: p.bgPhoto.tone }, 1200), alt: '', draggable: 'false', style: { opacity: p.bgPhoto.opacity ?? 0.35 } }));
   frames.forEach((f, idx) => {
     const fe = frameEl({ ...f, idx }, target, k, p, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' });
-    if (p.layout === 'frei') addResize(fe, target, { ...f, idx }, k, W, e.h);
+    if (p.layout === 'frei' && f.box == null) addResize(fe, target, { ...f, idx }, k, W, e.h);
     el.append(fe);
   });
   const pn = !spread && pageNumberFor(e, i);
@@ -436,6 +442,10 @@ function getSlots(target) {
   const e = ed();
   return target.kind === 'cover' ? (e.coverDesign.slots ||= []) : e.pages[target.page].slots;
 }
+function getBoxes(target) {
+  const e = ed();
+  return target.kind === 'cover' ? (e.coverDesign.boxes ||= []) : (e.pages[target.page].boxes ||= []);
+}
 function getTexts(target) {
   const e = ed();
   return target.kind === 'cover' ? (e.coverDesign.texts ||= []) : e.pages[target.page].texts;
@@ -449,9 +459,10 @@ const isSel = (target, slot) => S.sel && S.sel.kind === target.kind && S.sel.pag
 function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
   const style = { left: `${f.x * k}px`, top: `${f.y * k}px`, width: `${f.w * k}px`, height: `${f.h * k}px` };
   if (f.kind === 'text') {
-    const texts = getTexts(target);
+    const isBox = f.box != null, ix = isBox ? f.box : f.text;
+    const texts = isBox ? getBoxes(target) : getTexts(target);
     const role = f.role || 'body';
-    const tx = texts[f.text] || {};
+    const tx = texts[ix] || {};
     const st = resolveStyle(ed(), role, tx);
     const sizePx = st.size * PT_TO_MM * k;
     // While editing, the browser sets the text with the same font files and values. Otherwise the
@@ -466,16 +477,17 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
       },
     });
     edit.textContent = tx.value || '';
-    const el = h('div', { class: `text-frame${role === 'spine' ? ' spine' : ''}${S.textSel && S.textSel.kind === target.kind && S.textSel.page === target.page && S.textSel.index === f.text ? ' tsel' : ''}`, style }, edit);
+    const el = h('div', { class: `text-frame${role === 'spine' ? ' spine' : ''}${S.textSel && S.textSel.kind === target.kind && S.textSel.page === target.page && S.textSel.index === ix && !!S.textSel.box === isBox ? ' tsel' : ''}${isBox ? ' box' : ''}`, style }, edit);
+    if (isBox) { el.dataset.box = String(ix); if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; }
     if (tx.value?.trim() && S.project.version != null) {
       const q = target.kind === 'cover' ? 'cover=1' : `page=${target.page}`;
-      const img = h('img', { class: 'text-svg', alt: '', draggable: 'false', src: `/api/project/${S.project.id}/text.svg?edition=${ed().id}&${q}&frame=${f.text}&v=${S.project.version}-${encodeURIComponent(JSON.stringify(st)).length}-${(tx.value || '').length}` });
+      const img = h('img', { class: 'text-svg', alt: '', draggable: 'false', src: `/api/project/${S.project.id}/text.svg?edition=${ed().id}&${q}&frame=${ix}${isBox ? '&box=1' : ''}&v=${S.project.version}-${encodeURIComponent(JSON.stringify(st)).length}-${(tx.value || '').length}` });
       el.append(img);
       el.classList.add('outlined');
     }
     edit.addEventListener('focus', () => {
       el.classList.add('editing');
-      S.textSel = { kind: target.kind, page: target.page, index: f.text, role };
+      S.textSel = { kind: target.kind, page: target.page, index: ix, role, box: isBox };
       document.querySelectorAll('.text-frame.tsel').forEach((n) => n.classList.remove('tsel'));
       el.classList.add('tsel');
       renderInspector();
@@ -483,13 +495,20 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     edit.addEventListener('blur', () => {
       el.classList.remove('editing');
       const v = edit.innerText.replace(/\n$/, '');
-      if ((texts[f.text]?.value || '') === v) return;
-      mutate(() => { const arr = getTexts(target); arr[f.text] = { ...(arr[f.text] || {}), value: v }; }, { skipRender: true });
+      if ((texts[ix]?.value || '') === v) return;
+      mutate(() => { const arr = isBox ? getBoxes(target) : getTexts(target); arr[ix] = { ...(arr[ix] || {}), value: v }; }, { skipRender: true });
       renderStrip();
       // New outlines once the save has gone through.
       setTimeout(() => S.view !== 'overview' && !document.activeElement?.isContentEditable && renderStage(), 700);
     });
     edit.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Escape') edit.blur(); });
+    if (isBox) {
+      const mv = h('div', { class: 'handle move', title: t('moveFrame') }, '✥');
+      mv.addEventListener('pointerdown', (ev) => startBoxMove(ev, el, target, ix, k));
+      el.append(mv);
+      addBoxHandles(el, target, ix, k);
+      return el;
+    }
     if (target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') {
       if (inMsel(target.page, f.idx)) el.classList.add('msel');
       el.addEventListener('pointerdown', (ev) => { if (ev.shiftKey) { ev.preventDefault(); return toggleMsel(target.page, f.idx); } if (ev.altKey) startFrameMove(ev, el, target, f, k); });
@@ -673,7 +692,9 @@ function renderCoverStage(st) {
   const e = ed();
   const { cs, frames } = coverFrames(e, aspectOf);
   const avW = st.clientWidth - 60, avH = st.clientHeight - 60;
-  const k = Math.min(avW / cs.W, avH / cs.H);
+  const fitK = Math.min(avW / cs.W, avH / cs.H);
+  S.fitK = fitK;
+  const k = fitK * S.zoom;
   const bg = e.coverDesign.bg || '#ffffff';
   const wrap = h('div', { class: 'cover-wrap', style: { width: `${cs.W * k}px`, height: `${cs.H * k}px`, background: bg } });
   const target = { kind: 'cover' };
@@ -689,7 +710,8 @@ function renderCoverStage(st) {
     wrap.append(h('div', { class: 'cover-hinge', style: { left: `${(cs.spine.x + cs.spine.w) * k}px`, width: `${cs.hinge * k}px` } }));
   }
   st.append(h('div', { class: 'stage-label num' }, `${t('cover')} · ${cs.W.toFixed(1)} × ${cs.H.toFixed(1)} mm · ${t('spine').replace(' (mm)', '')} ${spineOf(e).mm.toFixed(1)} mm${spineOf(e).exact ? '' : ` (${t('spEstimate')})`}`));
-  st.append(wrap);
+  mountStage(st, wrap);
+  st.append(zoomBar(k));
 }
 
 // Overview + strip
@@ -952,6 +974,7 @@ function renderInspector() {
       h('div', { class: 'row' },
         h('button', { class: 'btn small', title: 'Space', onclick: () => mutate((pr) => ops.shuffleLayout(pr, e.id, own.owner)) }, `⟳ ${t('shuffle')}`),
         h('button', { class: 'btn small', 'aria-pressed': !!p.mirror, onclick: () => mutate((pr) => ops.mirrorLayout(pr, e.id, own.owner)) }, `⇋ ${t('mirrorLayout')}`),
+        h('button', { class: 'btn small', onclick: () => addBox({ kind: 'page', page: own.owner }) }, `+ ${t('textBox')}`),
         p.layout !== 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.toFreeLayout(pr, e.id, own.owner, aspectOf)) }, t('freeEdit')) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'image')) }, `+ ${t('imageFrame')}`) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'text')) }, `+ ${t('textFrame')}`) : null,
@@ -1103,8 +1126,9 @@ function barcodeSection(e) {
 function renderTextSection(el) {
   const e = ed();
   const ts = S.textSel;
-  const target = ts.kind === 'cover' ? { cover: true } : { page: ts.page };
-  const arr = ts.kind === 'cover' ? e.coverDesign.texts || [] : e.pages[pageOwner(e, ts.page).owner]?.texts || [];
+  const target = ts.kind === 'cover' ? { cover: true, box: !!ts.box } : { page: ts.page, box: !!ts.box };
+  const tkey = ts.box ? 'boxes' : 'texts';
+  const arr = ts.kind === 'cover' ? e.coverDesign[tkey] || [] : e.pages[pageOwner(e, ts.page).owner]?.[tkey] || [];
   const tx = arr[ts.index];
   if (ts.kind === 'page' && !e.pages[pageOwner(e, ts.page).owner]) return;
   const st = resolveStyle(e, ts.role, tx || {});
@@ -1141,6 +1165,7 @@ function renderTextSection(el) {
       } }, t('saveAsStyle')),
       h('button', { class: 'btn small', onclick: () => stylesModal() }, t('fontsAndStyles')),
       STYLE_KEYS.some((k) => own(k)) ? h('button', { class: 'btn small', onclick: () => set(Object.fromEntries(STYLE_KEYS.map((k) => [k, null]))) }, t('clearFormatting')) : null)));
+  if (ts.box && tx) el.append(boxFields(e, target, ts.index, tx));
 }
 
 // Position and size of a free frame in mm (numbers instead of dragging).
@@ -1258,7 +1283,7 @@ function renderCoverInspector(el) {
   el.append(h('div', { class: 'sec' }, h('h3', {}, t('layout')), lays,
     h('label', { class: 'field' }, h('span', {}, t('spine')), spineIn, h('small', {}, t('spineHint', { n: e.pages.length, e: spineOf({ ...e, spine: null }).mm.toFixed(1) }))),
     h('div', { class: 'row between' }, h('span', { class: 'muted' }, t('background')), h('input', { class: 'input', type: 'color', value: cd.bg || '#ffffff', style: { width: '60px' }, onchange: (ev) => mutate(() => { cd.bg = ev.target.value; }) })),
-    graphicPicker(cd.bgGraphic, cs.W, cs.H, cd.bg || '#ffffff', (g) => mutate((p) => ops.setCover(p, e.id, { bgGraphic: g })))));
+    graphicPicker(cd.bgGraphic, cs.W, cs.H, cd.bg || '#ffffff', (g) => mutate((p) => ops.setCover(p, e.id, { bgGraphic: g }))), h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => addBox({ kind: 'cover' }) }, `+ ${t('textBox')}`))));
   el.append(barcodeSection(e));
   if (S.sel?.kind === 'cover') {
     const s = cd.slots[S.sel.slot];
@@ -1984,6 +2009,10 @@ function bindGlobal() {
     const e = ed();
     const mod = ev.metaKey || ev.ctrlKey;
     if (mod && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
+    if (mod && (ev.key === '=' || ev.key === '+')) { ev.preventDefault(); return zoomTo(S.zoom * 1.25); }
+    if (mod && ev.key === '-') { ev.preventDefault(); return zoomTo(S.zoom / 1.25); }
+    if (mod && ev.key === '0') { ev.preventDefault(); return zoomTo(1); }
+    if (mod && ev.key === '1') { ev.preventDefault(); return zoomTo(PX_PER_MM / (S.fitK || PX_PER_MM)); }
     if (mod && currentPage() != null) {
       const k = ev.key.toLowerCase(), own = pageOwner(e, currentPage());
       if (k === 'd') { ev.preventDefault(); return mutate((p) => ops.duplicatePages(p, e.id, own.owner, own.spread ? 2 : 1)); }
@@ -2066,4 +2095,129 @@ function dropMenu(ev, page, keys, at) {
 function pnNum(e, key, label, def) {
   return h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input num', type: 'number', step: 1, min: key === 'pageNumberStart' ? 0 : 1, value: e[key] ?? '', placeholder: def != null ? String(def) : '–',
     onchange: (ev) => { e[key] = ev.target.value === '' ? null : Math.max(0, Math.round(Number(ev.target.value))); } }));
+}
+
+// ---------- 0.17: zoom like Lightroom / InDesign ----------
+const PX_PER_MM = 96 / 25.4;
+function mountStage(st, wrap) {
+  const sc = h('div', { class: 'stage-scroll' }, h('div', { class: 'stage-canvas' }, wrap));
+  st.append(sc);
+  const a = S.zoomAnchor; S.zoomAnchor = null;
+  if (a) { sc.scrollLeft = a.fx * sc.scrollWidth - a.cx; sc.scrollTop = a.fy * sc.scrollHeight - a.cy; }
+  else if (S.zoom > 1 && S.zoomScroll) { sc.scrollLeft = S.zoomScroll[0]; sc.scrollTop = S.zoomScroll[1]; }
+  sc.addEventListener('scroll', () => { S.zoomScroll = [sc.scrollLeft, sc.scrollTop]; }, { passive: true });
+  // Pinch on the trackpad or Cmd/Ctrl + wheel zooms around the pointer.
+  sc.addEventListener('wheel', (ev) => {
+    if (!(ev.ctrlKey || ev.metaKey)) return;
+    ev.preventDefault();
+    const r = sc.getBoundingClientRect();
+    zoomTo(S.zoom * Math.exp(-ev.deltaY * 0.01), { x: ev.clientX - r.left, y: ev.clientY - r.top });
+  }, { passive: false });
+  // Dragging the empty area around the pages pans when zoomed in.
+  sc.addEventListener('pointerdown', (ev) => {
+    if (S.zoom <= 1 || (ev.target !== sc && !ev.target.classList.contains('stage-canvas'))) return;
+    const s = { x: ev.clientX, y: ev.clientY, l: sc.scrollLeft, t: sc.scrollTop };
+    sc.classList.add('panning');
+    const mv = (m) => { sc.scrollLeft = s.l - (m.clientX - s.x); sc.scrollTop = s.t - (m.clientY - s.y); };
+    const up = () => { sc.classList.remove('panning'); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+  });
+}
+function zoomTo(z, at) {
+  if (S.view === 'overview') return;
+  const sc = document.querySelector('#stage .stage-scroll');
+  z = clamp(z, 0.25, 10);
+  if (sc) {
+    const x = at?.x ?? sc.clientWidth / 2, y = at?.y ?? sc.clientHeight / 2;
+    S.zoomAnchor = { fx: (sc.scrollLeft + x) / Math.max(1, sc.scrollWidth), fy: (sc.scrollTop + y) / Math.max(1, sc.scrollHeight), cx: x, cy: y };
+  }
+  S.zoom = z;
+  renderStage();
+}
+function zoomBar(k) {
+  return h('div', { class: 'zoombar', role: 'group', 'aria-label': t('zoom') },
+    h('button', { title: `${t('zoomOut')} (⌘−)`, 'aria-label': t('zoomOut'), onclick: () => zoomTo(S.zoom / 1.25) }, '−'),
+    h('button', { class: 'zv num', title: `${t('zoomFit')} (⌘0)`, onclick: () => zoomTo(1) }, `${Math.round((k / PX_PER_MM) * 100)} %`),
+    h('button', { title: `${t('zoomIn')} (⌘+)`, 'aria-label': t('zoomIn'), onclick: () => zoomTo(S.zoom * 1.25) }, '+'),
+    h('button', { class: 'zt', title: `${t('zoomFit')} (⌘0)`, onclick: () => zoomTo(1) }, t('zoomFit')),
+    h('button', { class: 'zt', title: '100 % (⌘1)', onclick: () => zoomTo(PX_PER_MM / (S.fitK || PX_PER_MM)) }, '1:1'));
+}
+
+// ---------- 0.17: free text boxes (titles on photos, rotated text) ----------
+function addBox(target) {
+  const e = ed();
+  let idx = null;
+  mutate((pr) => { idx = ops.addTextBox(pr, e.id, target.kind === 'cover' ? { cover: true } : { page: target.page }); });
+  if (idx == null) return;
+  S.textSel = { kind: target.kind, page: target.page, index: idx, role: 'title', box: true };
+  renderStage(); renderInspector();
+  requestAnimationFrame(() => document.querySelector(`.text-frame.box[data-box="${idx}"] .text-edit`)?.focus());
+}
+function boxSpace(target) {
+  const e = ed();
+  if (target.kind === 'cover') {
+    const cs = coverSpec(e);
+    return { W: cs.W, H: cs.H, xs: [cs.W / 2, cs.front.x + cs.front.w / 2, cs.back.x + cs.back.w / 2, cs.front.x, cs.front.x + cs.front.w], ys: [cs.H / 2, cs.visible.y, cs.visible.y + cs.visible.h] };
+  }
+  const p = e.pages[target.page];
+  const W = isSpreadPage(p) ? 2 * e.w : e.w;
+  return { W, H: e.h, ...snapLines(W, e.h, target.page % 2 === 1 ? 'L' : 'R') };
+}
+function boxDrag(ev, onMove) {
+  ev.preventDefault(); ev.stopPropagation();
+  const before = snapshot();
+  const move = (m) => onMove(m);
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (snapshot() !== before) { S.hist.push(before); S.fut = []; changed(); } };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+}
+// Move: snaps edges and centre to margins, middle and canon lines (Alt: no snapping).
+function startBoxMove(ev, el, target, ix, k) {
+  const b = getBoxes(target)[ix]; if (!b) return;
+  const { W, H, xs, ys } = boxSpace(target);
+  const s = { x: ev.clientX, y: ev.clientY, bx: b.x, by: b.y };
+  boxDrag(ev, (m) => {
+    const w = b.w * W, hh = b.h * H;
+    let nx = s.bx * W + (m.clientX - s.x) / k, ny = s.by * H + (m.clientY - s.y) / k;
+    if (!m.altKey) {
+      for (const o of [0, w / 2, w]) { const v = snap(nx + o, xs, 1.5); if (v !== nx + o) { nx = v - o; break; } }
+      for (const o of [0, hh / 2, hh]) { const v = snap(ny + o, ys, 1.5); if (v !== ny + o) { ny = v - o; break; } }
+    }
+    b.x = nx / W; b.y = ny / H;
+    el.style.left = `${nx * k}px`; el.style.top = `${ny * k}px`;
+  });
+}
+// Corner: size; round handle: turn (Shift: 15° steps).
+function addBoxHandles(el, target, ix, k) {
+  const rz = h('div', { class: 'rz', title: '↘' }), rot = h('div', { class: 'rot', title: t('rotate') }, '⟳');
+  rz.addEventListener('pointerdown', (ev) => {
+    const b = getBoxes(target)[ix]; if (!b) return;
+    const { W, H } = boxSpace(target);
+    const s = { x: ev.clientX, y: ev.clientY, w: b.w * W, h: b.h * H };
+    boxDrag(ev, (m) => {
+      const w = Math.max(5, s.w + (m.clientX - s.x) / k), hh = Math.max(4, s.h + (m.clientY - s.y) / k);
+      b.w = w / W; b.h = hh / H;
+      el.style.width = `${w * k}px`; el.style.height = `${hh * k}px`;
+    });
+  });
+  rot.addEventListener('pointerdown', (ev) => {
+    const b = getBoxes(target)[ix]; if (!b) return;
+    const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    boxDrag(ev, (m) => {
+      let a = (Math.atan2(m.clientY - cy, m.clientX - cx) * 180) / Math.PI + 90;
+      if (a > 180) a -= 360;
+      a = m.shiftKey ? Math.round(a / 15) * 15 : Math.round(a);
+      if (a) b.angle = a; else delete b.angle;
+      el.style.transform = a ? `rotate(${a}deg)` : '';
+    });
+  });
+  el.append(rz, rot);
+}
+function boxFields(e, target, index, b) {
+  const upd = (patch) => mutate((pr) => ops.updateTextBox(pr, e.id, target, index, patch));
+  const a = Number(b.angle) || 0;
+  return h('div', { class: 'sec' }, h('h3', {}, t('textBox')),
+    h('label', { class: 'field' }, h('span', {}, `${t('rotate')} ${a}°`), h('input', { type: 'range', min: -180, max: 180, step: 1, value: a, onchange: (ev) => upd({ angle: Number(ev.target.value) }) })),
+    h('div', { class: 'row' }, ...[-90, 0, 90].map((v) => h('button', { class: 'btn small', 'aria-pressed': a === v, onclick: () => upd({ angle: v }) }, `${v}°`)),
+      h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeTextBox(pr, e.id, target, index)); S.textSel = null; renderAll(); } }, t('removeTextBox'))),
+    h('small', { class: 'muted' }, t('textBoxHint')));
 }

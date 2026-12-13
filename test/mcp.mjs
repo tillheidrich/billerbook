@@ -63,6 +63,12 @@ console.log('align', (await call('edit_frames', { project: 'MCP Test', edition: 
 await call('update_edition', { project: 'MCP Test', edition: 'Hardcover', settings: { pageNumbers: 'outer', pageNumberFrom: 3, layoutGrid: { cols: 3, rows: 2 } } });
 await call('manage_project', { project: 'MCP Test', action: 'delete_edition', edition: 'Mini' });
 await call('manage_project', { project: 'MCP Test', action: 'rename', name: 'MCP Test' });
+const tb = JSON.parse((await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'add', value: 'Titel', angle: 15, size: 30, color: '#ffffff' })).text);
+await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'update', index: tb.index, x: 0.2, angle: -90, value: 'Neu' });
+const tl = JSON.parse((await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'list' })).text); console.log('boxes', tl.length, tl[0].angle, tl[0].value);
+if (tl[0].angle !== -90 || tl[0].value !== 'Neu' || tl[0].color !== '#ffffff') throw new Error('text_boxes update');
+await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', cover: true, action: 'add', value: 'Cover' });
+await call('text_boxes', { project: 'MCP Test', edition: 'Hardcover', page: 4, action: 'remove', index: tb.index });
 // UI smoke: static + api
 for (const u of ['/', '/app.js', '/api/system', `/api/project/${p.id}/pool`, '/api/fonts.css', '/fonts/eb-garamond/eb-garamond-latin-400-normal.woff', `/api/design-catalog?p=${p.id}`]) { const r = await fetch(`http://127.0.0.1:${env.BILLERBOOK_PORT}${u}`); console.log(u, r.status); }
 console.log('ok mcp over stdio: tools, projects, layout, export, UI smoke');

@@ -548,7 +548,9 @@ export function applyStylePreset(project, edId, presetId) {
 // value, style (id or null) and any style key (null removes the override).
 export function setTextProps(project, edId, target, index, patch) {
   const ed = getEdition(project, edId);
-  const arr = target.cover ? (ed.coverDesign.texts ||= []) : ed.pages[pageOwner(ed, target.page).owner].texts;
+  const key = target.box ? 'boxes' : 'texts';
+  const arr = target.cover ? (ed.coverDesign[key] ||= []) : (ed.pages[pageOwner(ed, target.page).owner][key] ||= []);
+  if (target.box && !arr[index]) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
   const cur = { ...(arr[index] || { value: '' }) };
   for (const k of ['value', 'style', ...STYLE_KEYS]) {
     if (!(k in patch)) continue;
@@ -684,7 +686,7 @@ export function toFreeLayout(project, edId, page, aspectOf = () => null) {
   const spread = isSpreadPage(p);
   const W = spread ? 2 * ed.w : ed.w, H = ed.h;
   // Raw frames: the cell padding stays a setting of the photo and is not baked in twice.
-  const frames = buildFrames(ed, own, aspectOf, { cell: false });
+  const frames = buildFrames(ed, own, aspectOf, { cell: false, boxes: false });
   p.frames = frames.map((f) => ({ kind: f.kind, role: f.role, x: f.x / W, y: f.y / H, w: f.w / W, h: f.h / H }));
   p.layout = 'frei';
   if (spread) p.spread = true;
@@ -729,7 +731,7 @@ export function fillCaptions(project, edId, captionOf, { page = null, replace = 
     if (page != null && i !== pageOwner(ed, page).owner) return;
     if (p.spanned) return;
     const frames = buildFrames(ed, i, () => null);
-    const texts = frames.filter((f) => f.kind === 'text' && (f.role === 'caption' || p.layout === 'frei'));
+    const texts = frames.filter((f) => f.kind === 'text' && f.box == null && (f.role === 'caption' || p.layout === 'frei'));
     if (!texts.length) return;
     const caps = p.slots.filter(Boolean).map((s) => captionOf(s.key)).filter(Boolean);
     if (!caps.length) return;
@@ -939,4 +941,37 @@ export function addFreeImages(project, edId, page, keys, at = {}, aspectOf = () 
   });
   normalize(ed);
   return { added: keys.length };
+}
+
+// ---------- 0.17: free text boxes on pages and the cover ----------
+function boxesOf(project, edId, target) {
+  const ed = getEdition(project, edId);
+  if (target?.cover) return (ed.coverDesign ||= {}).boxes ||= [];
+  const p = ed.pages[pageOwner(ed, Number(target?.page)).owner];
+  if (!p) throw Object.assign(new Error(`no page ${target?.page}`), { status: 400 });
+  return (p.boxes ||= []);
+}
+const clampN = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+const normAngle = (a) => { let x = Number(a) % 360; if (x > 180) x -= 360; if (x <= -180) x += 360; return Math.round(x * 10) / 10; };
+export function addTextBox(project, edId, target, init = {}) {
+  const arr = boxesOf(project, edId, target);
+  if (arr.length >= 50) throw Object.assign(new Error('at most 50 text boxes per page'), { status: 400 });
+  const b = { x: clampN(init.x, -0.5, 1.5, 0.3), y: clampN(init.y, -0.5, 1.5, 0.42), w: clampN(init.w, 0.01, 1.5, 0.4), h: clampN(init.h, 0.01, 1.5, 0.12), value: typeof init.value === 'string' ? init.value : '', role: ROLES.includes(init.role) ? init.role : 'title' };
+  if (init.angle) b.angle = normAngle(init.angle);
+  arr.push(b);
+  return arr.length - 1;
+}
+export function updateTextBox(project, edId, target, index, patch = {}) {
+  const b = boxesOf(project, edId, target)[index];
+  if (!b) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
+  for (const [k, lo, hi] of [['x', -0.5, 1.5], ['y', -0.5, 1.5], ['w', 0.01, 1.5], ['h', 0.01, 1.5]]) if (patch[k] != null) b[k] = clampN(patch[k], lo, hi, b[k]);
+  if ('angle' in patch) { const a = normAngle(patch.angle || 0); if (a) b.angle = a; else delete b.angle; }
+  if (patch.role && ROLES.includes(patch.role)) b.role = patch.role;
+  return b;
+}
+export function removeTextBox(project, edId, target, index) {
+  const arr = boxesOf(project, edId, target);
+  if (!arr[index]) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
+  arr.splice(index, 1);
+  return { boxes: arr.length };
 }
