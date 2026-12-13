@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.16.1 – 13 Dec 2026
 
 - HTML book: spreads show the gutter in the middle; a single inner page sits where it does in the printed book (page 1 on the right, a last even page on the left). Phones held upright still turn the book into single pages.
 

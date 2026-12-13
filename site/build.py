@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "0.16.0"
+VERSION = "0.16.1"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -389,7 +389,8 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("0.16.0", "Flip photos, mirror layouts, align, distribute and stack free frames, column grid, page numbers from any page, drop photos on a page and choose: fitting layout, background or free.", "2026-12-13"),
+  log=[("0.16.1", "HTML book: spreads with the gutter in the middle, page 1 alone on the right as in print.", "2026-12-13"),
+       ("0.16.0", "Flip photos, mirror layouts, align, distribute and stack free frames, column grid, page numbers from any page, drop photos on a page and choose: fitting layout, background or free.", "2026-12-13"),
        ("0.15.0", "Everything from Lightroom's Book module: cell padding, photo borders, rounded and round frames, text opacity, page numbers at the top, photo text from file name or date, favourite layouts.", "2026-12-13"),
        ("0.14.0", "57 layouts, a layout panel that opens with what fits the photos on the page, every auto-grid arrangement at a glance, drag single pages.", "2026-12-13"),
        ("0.13.3", "Print colour profile by default, reliable undo, page-count and file-size hints, from an independent review.", "2026-12-13"),
@@ -504,7 +505,8 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("0.16.0", "Fotos spiegeln, Layouts spiegeln, freie Rahmen ausrichten, verteilen und stapeln, Spaltenraster, Seitenzahlen ab jeder Seite, Fotos auf eine Seite ziehen und wählen: passendes Layout, Hintergrund oder frei.", "2026-12-13"),
+  log=[("0.16.1", "HTML-Buch: Doppelseiten mit Bund in der Mitte, Seite 1 allein rechts wie im Druck.", "2026-12-13"),
+       ("0.16.0", "Fotos spiegeln, Layouts spiegeln, freie Rahmen ausrichten, verteilen und stapeln, Spaltenraster, Seitenzahlen ab jeder Seite, Fotos auf eine Seite ziehen und wählen: passendes Layout, Hintergrund oder frei.", "2026-12-13"),
        ("0.15.0", "Alles aus dem Buch-Modul von Lightroom: Füllung in der Zelle, Fotorand, abgerundete und runde Rahmen, Text-Deckkraft, Seitenzahlen oben, Fototext aus Dateiname oder Datum, Lieblingslayouts.", "2026-12-13"),
        ("0.14.0", "57 Layouts, ein Layout-Panel, das mit dem beginnt, was zu den Fotos der Seite passt, alle Anordnungen des Auto-Rasters auf einen Blick, einzelne Seiten verschieben.", "2026-12-13"),
        ("0.13.3", "Druckfarbprofil von Anfang an, verlässliches Rückgängig, Hinweise zu Seitenzahl und Dateigröße, aus einer unabhängigen Prüfung.", "2026-12-13"),
