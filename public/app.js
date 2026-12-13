@@ -1,5 +1,5 @@
-import { placement, spreadsOf, coverSpec, clamp, luminance, estimateSpine, spineOf } from './lib/geometry.js';
-import { LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants } from './lib/layouts.js';
+import { placement, flipFocal, spreadsOf, coverSpec, clamp, luminance, estimateSpine, spineOf } from './lib/geometry.js';
+import { LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants, gridLines } from './lib/layouts.js';
 import { findProvider, allProviders, registerProfiles, papersOf, editionSpecFrom, profileFromEdition, validateProfile } from './lib/providers.js';
 import * as ops from './lib/ops.js';
 import { t, tl, getLang, setLang, STRINGS } from './lib/i18n.js';
@@ -379,7 +379,7 @@ function renderStage() {
 }
 function go(d) {
   const n = spreadsOf(ed().pages.length).length;
-  S.spread = clamp(S.spread + d, 0, n - 1); S.sel = null; S.page = null; S.textSel = null;
+  S.spread = clamp(S.spread + d, 0, n - 1); S.sel = null; S.page = null; S.textSel = null; S.msel = null;
   renderStage(); renderInspector(); highlightStrip();
 }
 
@@ -401,11 +401,16 @@ function pageEl(i, left, k, spread = false) {
     el.append(fe);
   });
   const pn = !spread && pageNumberFor(e, i);
-  if (pn) el.append(h('div', { class: 'pnum', style: { [pn.align === 'right' ? 'right' : 'left']: pn.align === 'right' ? `${(e.w - pn.x) * k}px` : pn.align === 'center' ? `${pn.x * k - 10}px` : `${pn.x * k}px`, top: `${(pn.y - 3) * k}px`, fontSize: `${Math.max(7, 2.8 * k)}px`, color: luminance(bg) < 0.45 ? '#fff' : '#333' } }, String(i + 1)));
+  if (pn) el.append(h('div', { class: 'pnum', style: { [pn.align === 'right' ? 'right' : 'left']: pn.align === 'right' ? `${(e.w - pn.x) * k}px` : pn.align === 'center' ? `${pn.x * k - 10}px` : `${pn.x * k}px`, top: `${(pn.y - 3) * k}px`, fontSize: `${Math.max(7, 2.8 * k)}px`, color: luminance(bg) < 0.45 ? '#fff' : '#333' } }, pn.text));
   if (!frames.some((f) => f.kind === 'image') && LAYOUTS[p.layout]?.group !== 'text' && p.layout !== 'leer') el.append(h('div', { class: 'hint-drop' }, t('dropHere')));
   // guides
   const sf = e.safety || 5;
   el.append(h('div', { class: 'guide', style: { left: `${sf * k}px`, top: `${sf * k}px`, width: `${(W - 2 * sf) * k}px`, height: `${(e.h - 2 * sf) * k}px` } }));
+  if (p.layout === 'frei' && e.layoutGrid) {
+    const gl = gridLines(e, W, e.h);
+    for (const x of gl.xs) el.append(h('div', { class: 'gridline v', style: { left: `${x * k}px` } }));
+    for (const y of gl.ys) el.append(h('div', { class: 'gridline h', style: { top: `${y * k}px` } }));
+  }
   const n = e.pages.length;
   if (e.glue && (i === 0 || i === n - 1 || (spread && i + 1 === n - 1))) {
     if (i === 0) el.append(h('div', { class: 'glue', style: { left: 0, width: `${e.glue * k}px` }, title: t('glue') }));
@@ -420,7 +425,7 @@ function pageEl(i, left, k, spread = false) {
     ev.preventDefault();
     if (ev.dataTransfer.files.length) return uploadFiles(ev.dataTransfer.files, i);
     const keys = ev.dataTransfer.getData('text/fbs-keys');
-    if (keys) mutate((pr) => ops.addImages(pr, e.id, i, JSON.parse(keys)));
+    if (keys) { const r = el.getBoundingClientRect(); dropMenu(ev, i, JSON.parse(keys), { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }); }
     const slot = ev.dataTransfer.getData('text/fbs-slot');
     if (slot) { const s = JSON.parse(slot); if (s.kind === 'page') mutate((pr) => ops.swapSlots(pr, e.id, { page: s.page, slot: s.slot }, { page: i, slot: null })); }
   });
@@ -486,7 +491,8 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     });
     edit.addEventListener('keydown', (ev) => { ev.stopPropagation(); if (ev.key === 'Escape') edit.blur(); });
     if (target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') {
-      el.addEventListener('pointerdown', (ev) => { if (ev.altKey) startFrameMove(ev, el, target, f, k); });
+      if (inMsel(target.page, f.idx)) el.classList.add('msel');
+      el.addEventListener('pointerdown', (ev) => { if (ev.shiftKey) { ev.preventDefault(); return toggleMsel(target.page, f.idx); } if (ev.altKey) startFrameMove(ev, el, target, f, k); });
       const mv = h('div', { class: 'handle move', title: t('moveFrame') }, '✥');
       mv.addEventListener('pointerdown', (ev) => startFrameMove(ev, el, target, f, k));
       el.append(mv);
@@ -498,16 +504,18 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
   const it = slot && S.poolMap.get(slot.key);
   if (f.shape === 'circle') style.borderRadius = '50%'; else if (f.shape === 'round') style.borderRadius = `${f.radius * k}px`;
   const el = h('div', { class: `frame${it ? ' has' : ' img-empty'}${slot?.fit === 'contain' ? ' contain' : ''}${isSel(target, f.slot) ? ' sel' : ''}`, style });
+  if (target.kind === 'page' && inMsel(target.page, f.idx)) el.classList.add('msel');
   if (f.border) el.append(h('div', { class: 'frame-border', style: { borderWidth: `${Math.max(1, f.border.w * k)}px`, borderColor: f.border.color, borderRadius: style.borderRadius || null } }));
   if (!slot) el.append('+');
   if (slot && !it) { el.classList.add('img-empty'); el.append('?'); }
   let img, pl;
   const layoutImg = () => {
     const s = slots[f.slot];
-    pl = placement(f.w, f.h, it.w, it.h, s, it.focal);
+    pl = placement(f.w, f.h, it.w, it.h, s, flipFocal(it.focal, s));
     Object.assign(img.style, {
       width: `${it.w * pl.s * k}px`, height: `${it.h * pl.s * k}px`,
       left: `${(pl.dx - pl.sx * pl.s) * k}px`, top: `${(pl.dy - pl.sy * pl.s) * k}px`,
+      transform: s?.flipH || s?.flipV ? `scale(${s.flipH ? -1 : 1}, ${s.flipV ? -1 : 1})` : '',
     });
   };
   if (it) {
@@ -529,6 +537,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     // pan
     el.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || ev.target === handle || ev.target.classList.contains('rz')) return;
+      if (ev.shiftKey && target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') return toggleMsel(target.page, f.idx);
       if (ev.altKey && target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') return startFrameMove(ev, el, target, f, k);
       select(target, f.slot, f.idx);
       const s = slots[f.slot];
@@ -560,7 +569,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
       S.wheelT = setTimeout(() => { S.hist.push(S.wheelSnap); S.wheelSnap = null; S.fut = []; changed(true); renderInspector(); renderStrip(); }, 400);
     }, { passive: false });
   } else {
-    el.addEventListener('click', (ev) => { if (!ev.altKey) select(target, f.slot, f.idx); });
+    el.addEventListener('click', (ev) => { if (ev.shiftKey && target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') return toggleMsel(target.page, f.idx); if (!ev.altKey) select(target, f.slot, f.idx); });
     el.addEventListener('pointerdown', (ev) => { if (ev.altKey && target.kind === 'page' && ed().pages[target.page]?.layout === 'frei') startFrameMove(ev, el, target, f, k); });
   }
   el.addEventListener('dragover', (ev) => { ev.preventDefault(); ev.stopPropagation(); el.classList.add('drop'); });
@@ -598,7 +607,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
 }
 function select(target, slot, idx) {
   S.sel = { ...target, slot, idx };
-  S.textSel = null;
+  S.textSel = null; S.msel = null;
   if (target.kind === 'page') S.page = target.page;
   document.querySelectorAll('.frame.sel').forEach((n) => n.classList.remove('sel'));
   renderStage(); renderInspector();
@@ -615,6 +624,8 @@ function snapLines(W, H, side = 'R') {
     xs.push(x0 + pw / 3, x0 + (2 * pw) / 3, x0 + (sd === 'L' ? (2 * pw) / 9 : pw / 9), x0 + (sd === 'L' ? (8 * pw) / 9 : (7 * pw) / 9));
   }
   if (W > e.w * 1.5) xs.push(e.w, e.w - m, e.w + m);
+  // Grid lines first: they win when a margin line is just as close.
+  if (e.layoutGrid) { const g = gridLines(e, W, H); return { xs: [...g.xs, ...xs], ys: [...g.ys, ...ys] }; }
   return { xs, ys };
 }
 const snap = (v, lines, tol) => { for (const l of lines) if (Math.abs(v - l) < tol) return l; return v; };
@@ -717,10 +728,13 @@ function miniSpread(idx, height) {
       const s = p.slots[f.slot];
       const it = s && S.poolMap.get(s.key);
       if (it) {
-        const pl = placement(f.w, f.h, it.w, it.h, s, it.focal);
+        const pl = placement(f.w, f.h, it.w, it.h, s, flipFocal(it.focal, s));
+        // A mirrored photo: the same pixels of the file, then the miniature is flipped.
+        const sxo = s.flipH ? it.w - pl.sx - pl.sw : pl.sx, syo = s.flipV ? it.h - pl.sy - pl.sh : pl.sy;
         st.backgroundImage = `url("${thumbOf({ key: s.key, tone: s.tone, toneStrength: s.toneStrength }, 200)}")`;
         st.backgroundSize = `${it.w * pl.s * k}px ${it.h * pl.s * k}px`;
-        st.backgroundPosition = `${(pl.dx - pl.sx * pl.s) * k}px ${(pl.dy - pl.sy * pl.s) * k}px`;
+        st.backgroundPosition = `${(pl.dx - sxo * pl.s) * k}px ${(pl.dy - syo * pl.s) * k}px`;
+        if (s.flipH || s.flipV) st.transform = `scale(${s.flipH ? -1 : 1}, ${s.flipV ? -1 : 1})`;
         st.backgroundColor = 'transparent';
       }
       pg.append(h('div', { class: 'mf', style: st }));
@@ -937,6 +951,7 @@ function renderInspector() {
       h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => stylesModal() }, t('fontsAndStyles'))),
       h('div', { class: 'row' },
         h('button', { class: 'btn small', title: 'Space', onclick: () => mutate((pr) => ops.shuffleLayout(pr, e.id, own.owner)) }, `⟳ ${t('shuffle')}`),
+        h('button', { class: 'btn small', 'aria-pressed': !!p.mirror, onclick: () => mutate((pr) => ops.mirrorLayout(pr, e.id, own.owner)) }, `⇋ ${t('mirrorLayout')}`),
         p.layout !== 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.toFreeLayout(pr, e.id, own.owner, aspectOf)) }, t('freeEdit')) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'image')) }, `+ ${t('imageFrame')}`) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'text')) }, `+ ${t('textFrame')}`) : null,
@@ -944,6 +959,7 @@ function renderInspector() {
         buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? h('button', { class: 'btn small', onclick: () => captions(own.owner) }, t('captionsFromMeta')) : null,
         buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? sel([['caption', t('capCaption')], ['filename', t('capFilename')], ['date', t('capDate')]], S.capSource || 'caption', (v) => { S.capSource = v; }) : null),
       p.layout === 'frei' ? h('small', { class: 'muted' }, t('freeHint')) : null,
+      p.layout === 'frei' ? arrangeFields(e, own.owner) : null,
       h('div', { class: 'row' },
         h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.insertPages(pr, e.id, own.owner, 1)) }, `+ ${t('insertBefore')}`),
         h('button', { class: 'btn small', onclick: () => { mutate((pr) => ops.insertPages(pr, e.id, own.owner + (own.spread ? 2 : 1), 1)); } }, `+ ${t('insertAfter')}`),
@@ -1010,7 +1026,10 @@ function renderFrameSection(el) {
       h('input', { type: 'range', min: 1, max: 4, step: 0.01, value: s.zoom || 1, disabled: s.fit === 'contain', onchange: (ev) => upd({ zoom: Number(ev.target.value) }) })),
     h('label', { class: 'field' }, h('span', {}, t('cropAspect')), sel(CROP_ASPECTS.map(([v, l]) => [v, l || t('cropOriginal')]),
       String(s.aspect || ''), (v) => upd({ aspect: v ? Number(v) : undefined, zoom: 1, ox: 0, oy: 0 }))),
-    p.layout === 'frei' && f ? freeFrameFields(e, pageOwner(e, page).owner, f) : null,
+    h('div', { class: 'seg' },
+      h('button', { 'aria-selected': !!s.flipH, onclick: () => upd({ flipH: s.flipH ? null : true, ...(s.ox != null ? { ox: -s.ox } : {}) }) }, `⇋ ${t('flipH')}`),
+      h('button', { 'aria-selected': !!s.flipV, onclick: () => upd({ flipV: s.flipV ? null : true, ...(s.oy != null ? { oy: -s.oy } : {}) }) }, `⇵ ${t('flipV')}`)),
+    p.layout === 'frei' && f ? freeFrameFields(e, pageOwner(e, page).owner, f, frames.indexOf(f)) : null,
     toneRow(s, (tone, strength) => mutate((pr) => ops.setTone(pr, e.id, { page }, slot, tone, strength))),
     cellFields(e, page, s, upd),
     h('div', { class: 'row' },
@@ -1125,10 +1144,9 @@ function renderTextSection(el) {
 }
 
 // Position and size of a free frame in mm (numbers instead of dragging).
-function freeFrameFields(e, owner, f) {
+function freeFrameFields(e, owner, f, idx) {
   const p = e.pages[owner];
   const W = p.spread ? 2 * e.w : e.w, H = e.h;
-  const idx = buildFrames(e, owner, aspectOf).indexOf(buildFrames(e, owner, aspectOf).find((x) => x.x === f.x && x.y === f.y && x.kind === f.kind));
   const fr = p.frames?.[idx];
   if (!fr) return null;
   const field = (key, label, total) => h('label', { class: 'field' }, h('span', {}, `${label} (mm)`),
@@ -1400,7 +1418,7 @@ function sourcesModal() {
 const lab = (o) => (o && typeof o === 'object' ? o[getLang()] || o.en : o || '');
 const SPEC_KEYS = ['provider', 'format', 'binding', 'w', 'h', 'paper', 'bleed', 'safety', 'glue', 'interior', 'blankEnds', 'pageMin', 'pageMax', 'pageStep',
   'colourWanted', 'spineTextMin', 'cover', 'spineRule', 'profileStatus'];
-const EDIT_KEYS = ['name', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'sharpen', 'quality'];
+const EDIT_KEYS = ['name', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'sharpen', 'quality'];
 
 async function refreshProviders() {
   const list = await api('/api/profiles');
@@ -1500,6 +1518,7 @@ function editionModal(existing) {
           h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')], ['top-outer', t('pnTopOuter')], ['top-center', t('pnTopCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
           h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; })),
           h('label', { class: 'field' }, h('span', {}, t('quality')), sel([['standard', t('qStandard')], ['compact', t('qCompact')]], e.quality || 'standard', (v) => { e.quality = v; }))),
+        h('div', { class: 'grid2' }, pnNum(e, 'pageNumberFrom', t('pnFrom'), 1), pnNum(e, 'pageNumberStart', t('pnStart'), 1), pnNum(e, 'pageNumberTo', t('pnTo'), null)),
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('fontLbl')), sel((S.catalog?.families || []).map((f) => [f.id, f.name]), resolveStyle(e, 'body').family, (v) => { e.font = v; })),
           h('label', { class: 'field' }, h('span', {}, t('pageBg')), h('input', { class: 'input', type: 'color', value: e.bg || '#ffffff', onchange: (ev) => { e.bg = ev.target.value; } }))),
@@ -1992,3 +2011,59 @@ function bindGlobal() {
 }
 
 boot().catch((e) => { document.body.innerHTML = `<pre style="padding:20px;color:#f88">${e.stack || e}</pre>`; });
+
+// ---------- 0.16: several free frames (Shift-click), align, distribute, order, grid ----------
+function inMsel(page, idx) { return S.msel?.page === page && S.msel.set.includes(idx); }
+function toggleMsel(page, idx) {
+  // The first Shift-click keeps the frame selected so far and adds the clicked one; later ones toggle.
+  if (S.msel?.page !== page) S.msel = { page, set: S.sel?.kind === 'page' && S.sel.page === page && S.sel.idx != null && S.sel.idx !== idx ? [S.sel.idx] : [] };
+  const cur = new Set(S.msel.set);
+  if (cur.has(idx)) cur.delete(idx); else cur.add(idx);
+  S.msel = { page, set: [...cur] }; S.page = page;
+  renderStage(); renderInspector();
+}
+function arrangeFields(e, owner) {
+  const chosen = S.msel?.page === owner ? S.msel.set : (S.sel?.kind === 'page' && S.sel.page === owner && S.sel.idx != null ? [S.sel.idx] : []);
+  const run = (op, ...args) => mutate((pr) => ops[op](pr, e.id, owner, ...args));
+  const b = (sym, key, fn, off) => h('button', { class: 'btn small icon', title: t(key), 'aria-label': t(key), disabled: off ? true : null, onclick: fn }, sym);
+  const order = (to) => {
+    const r = mutate((pr) => ops.moveFreeFrame(pr, e.id, owner, chosen[0], to));
+    S.msel = null; S.sel = r?.kind === 'image' ? { kind: 'page', page: owner, slot: r.slot, idx: r.index } : null;
+    renderAll();
+  };
+  const g = e.layoutGrid || {};
+  const setGrid = (patch) => { const n = { cols: g.cols || 1, rows: g.rows || 1, ...patch }; mutate((pr) => ops.updateEdition(pr, e.id, { layoutGrid: n.cols > 1 || n.rows > 1 ? n : null })); };
+  const al = [['left', '⇤', 'alLeft'], ['hcenter', '↔', 'alHCenter'], ['right', '⇥', 'alRight'], ['top', '⤒', 'alTop'], ['vcenter', '↕', 'alVCenter'], ['bottom', '⤓', 'alBottom']];
+  return h('div', { class: 'arrange' },
+    h('div', { class: 'lay-group' }, t('arrange'), chosen.length > 1 ? ` · ${chosen.length}` : ''),
+    h('div', { class: 'row' }, ...al.map(([m, s, k]) => b(s, k, () => run('alignFreeFrames', chosen, m), !chosen.length)),
+      b('⇄', 'distH', () => run('distributeFreeFrames', chosen, 'h'), chosen.length < 3), b('⇅', 'distV', () => run('distributeFreeFrames', chosen, 'v'), chosen.length < 3)),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn small', disabled: chosen.length === 1 ? null : true, onclick: () => order('front') }, t('toFront')),
+      h('button', { class: 'btn small', disabled: chosen.length === 1 ? null : true, onclick: () => order('back') }, t('toBack'))),
+    h('div', { class: 'grid2' },
+      h('label', { class: 'field' }, h('span', {}, `${t('grid')}: ${t('gridCols')}`), sel([['1', t('gridOff')], ...[2, 3, 4, 6, 12].map((n) => [String(n), String(n)])], String(g.cols || 1), (v) => setGrid({ cols: Number(v) }))),
+      h('label', { class: 'field' }, h('span', {}, t('gridRows')), sel([['1', t('gridOff')], ...[2, 3, 4, 6].map((n) => [String(n), String(n)])], String(g.rows || 1), (v) => setGrid({ rows: Number(v) })))),
+    h('small', { class: 'muted' }, t('multiHint')));
+}
+// Photos dropped on a page: fitting layout, as background, or free frames at the drop point.
+function dropMenu(ev, page, keys, at) {
+  document.querySelector('.drop-menu')?.remove();
+  const e = ed();
+  const esc = (k) => { if (k.key === 'Escape') close(); };
+  const out = (d) => { if (!m.contains(d.target)) close(); };
+  const close = () => { m.remove(); window.removeEventListener('keydown', esc, true); document.removeEventListener('pointerdown', out, true); };
+  const pick = (fn) => () => { close(); fn(); };
+  const m = h('div', { class: 'drop-menu', role: 'menu', style: { left: `${Math.min(ev.clientX, innerWidth - 200)}px`, top: `${Math.min(ev.clientY, innerHeight - 130)}px` } },
+    h('button', { role: 'menuitem', onclick: pick(() => mutate((pr) => ops.addImagesSuggested(pr, e.id, page, keys, aspectOf))) }, t('dropFit')),
+    keys.length === 1 ? h('button', { role: 'menuitem', onclick: pick(() => mutate((pr) => ops.setPageProps(pr, e.id, page, { bgPhoto: { key: keys[0], opacity: 1 } }))) }, t('dropBg')) : null,
+    h('button', { role: 'menuitem', onclick: pick(() => mutate((pr) => ops.addFreeImages(pr, e.id, page, keys, at, aspectOf))) }, t('dropFree')));
+  document.body.append(m);
+  m.querySelector('button').focus();
+  window.addEventListener('keydown', esc, true);
+  setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+}
+function pnNum(e, key, label, def) {
+  return h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input num', type: 'number', step: 1, min: key === 'pageNumberStart' ? 0 : 1, value: e[key] ?? '', placeholder: def != null ? String(def) : '–',
+    onchange: (ev) => { e[key] = ev.target.value === '' ? null : Math.max(0, Math.round(Number(ev.target.value))); } }));
+}

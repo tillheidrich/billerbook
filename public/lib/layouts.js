@@ -567,17 +567,22 @@ export function layoutCtx(ed, ownerIndex, aspects, spread) {
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 
 // Frames of the page that owns the layout, image frames numbered by slot.
-export function buildFrames(ed, ownerIndex, aspectOf = () => null) {
+export function buildFrames(ed, ownerIndex, aspectOf = () => null, { cell = true } = {}) {
   const p = ed.pages[ownerIndex];
   if (!p) return [];
   const L = LAYOUTS[p.layout] || LAYOUTS.leer;
   const spread = isSpreadPage(p);
   // A crop chosen for the photo (1:1, 4:5 …) wins over the photo's own aspect.
   const aspects = (p.slots || []).map((s) => (s?.key ? (s.aspect > 0 ? s.aspect : aspectOf(s.key)) : null));
-  const frames = L.build(layoutCtx(ed, ownerIndex, aspects, spread));
+  const ctx = layoutCtx(ed, ownerIndex, aspects, spread);
+  // Mirrored layout (0.16): built for the other page side, then flipped, so the gutter stays inside.
+  const mirror = !!p.mirror && p.layout !== 'frei';
+  if (mirror && !spread) ctx.side = ctx.side === 'L' ? 'R' : 'L';
+  const frames = L.build(ctx);
+  if (mirror) for (const f of frames) f.x = ctx.W - f.x - f.w;
   let k = 0, t = 0;
   const out = frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
-  for (const f of out) if (f.kind === 'image') applyCell(f, p.slots?.[f.slot]);
+  if (cell) for (const f of out) if (f.kind === 'image') applyCell(f, p.slots?.[f.slot]);
   return out;
 }
 
@@ -723,7 +728,26 @@ export function pageNumberFor(ed, i) {
   const top = mode.startsWith('top');
   const y = top ? Math.max(9, (ed.safety || 5) + 4) : ed.h - Math.max(6, (ed.safety || 5) + 1);
   const m = Math.max(ed.margin ?? 12, (ed.safety || 5) + 2);
-  const text = String(i + 1);
+  // Numbers from page X (front matter without numbers), up to page Y, starting with any number.
+  const from = Math.max(1, Math.round(num(ed.pageNumberFrom, 1))), to = Number(ed.pageNumberTo) > 0 ? Number(ed.pageNumberTo) : Infinity;
+  if (i + 1 < from || i + 1 > to) return null;
+  const text = String(Math.round(num(ed.pageNumberStart, 1)) + i + 1 - from);
   if (mode === 'center' || mode === 'top-center') return { text, x: ed.w / 2, y, align: 'center' };
   return side === 'L' ? { text, x: m, y, align: 'left' } : { text, x: ed.w - m, y, align: 'right' };
+}
+
+// Snap grid for free layouts (0.16): columns and rows inside the margins, gap in mm.
+export function gridLines(ed, W, H) {
+  const g = ed.layoutGrid;
+  if (!g) return { xs: [], ys: [] };
+  const cols = Math.min(24, Math.max(1, Math.round(num(g.cols, 1)))), rows = Math.min(24, Math.max(1, Math.round(num(g.rows, 1))));
+  const gap = num(g.gap ?? ed.gap, 4), m = num(ed.margin, 12);
+  const xs = [], ys = [];
+  for (const x0 of W > ed.w * 1.5 ? [0, ed.w] : [0]) {
+    const cw = (ed.w - 2 * m - (cols - 1) * gap) / cols;
+    for (let c = 0; c < cols; c++) { const a = x0 + m + c * (cw + gap); xs.push(a, a + cw); }
+  }
+  const rh = (H - 2 * m - (rows - 1) * gap) / rows;
+  for (let r = 0; r < rows; r++) { const a = m + r * (rh + gap); ys.push(a, a + rh); }
+  return { xs, ys, cols, rows };
 }

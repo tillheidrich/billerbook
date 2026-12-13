@@ -35,6 +35,10 @@ export function checkProject(project, { fix = false } = {}) {
       if (/\.slots\.\d+$/.test(at) && k === 'radius' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 200)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
       if (/\.slots\.\d+$/.test(at) && k === 'shape' && v != null && !['rect', 'round', 'circle'].includes(v)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
       if (/\.slots\.\d+$/.test(at) && k === 'border' && v != null && !(typeof v === 'object' && Number.isFinite(Number(v.w)) && Number(v.w) >= 0 && Number(v.w) <= 20 && (v.color == null || isColor(v.color)))) { problems.push({ path: here, value: '[border]' }); if (fix) delete o[k]; continue; }
+      if (/\.slots\.\d+$/.test(at) && (k === 'flipH' || k === 'flipV') && v != null && typeof v !== 'boolean') { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/^editions\.\d+\.pages\.\d+$/.test(at) && k === 'mirror' && v != null && typeof v !== 'boolean') { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/^editions\.\d+$/.test(at) && ['pageNumberFrom', 'pageNumberTo', 'pageNumberStart'].includes(k) && v != null && !(Number.isInteger(v) && v >= 0 && v <= 9999)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/^editions\.\d+$/.test(at) && k === 'layoutGrid' && v != null && !(typeof v === 'object' && [v.cols, v.rows].every((x) => x == null || (Number.isInteger(x) && x >= 1 && x <= 24)) && (v.gap == null || (Number.isFinite(v.gap) && v.gap >= 0 && v.gap <= 50)))) { problems.push({ path: here, value: '[grid]' }); if (fix) delete o[k]; continue; }
       if (k === 'toneStrength' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1)) { problems.push({ path: here, value: v }); if (fix) o[k] = safeNumber(v); continue; }
       // A page subset only exists while exporting; a stored one is never legitimate.
       if (k === 'subset' && /^editions\.\d+$/.test(at)) { problems.push({ path: here, value: '[subset]' }); if (fix) delete o[k]; continue; }

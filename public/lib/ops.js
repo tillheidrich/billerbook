@@ -2,7 +2,7 @@
 // All functions mutate the given project object (callers pass a clone if needed).
 
 import { editionSpecFrom } from './providers.js';
-import { LAYOUTS, slotCount, isSpreadPage, buildFrames, pageOwner, coverFrames, alternativesFor } from './layouts.js';
+import { LAYOUTS, slotCount, isSpreadPage, buildFrames, pageOwner, coverFrames, alternativesFor, suggestLayouts } from './layouts.js';
 import { placement, spineOf } from './geometry.js';
 
 import { STYLE_KEYS, STYLE_PRESETS, ROLES } from './text.js';
@@ -78,7 +78,7 @@ export function updateEdition(project, edId, patch) {
   }
   const allowed = ['name', 'w', 'h', 'binding', 'bleed', 'safety', 'glue', 'cover', 'spine', 'spinePerPage', 'pageStep',
     'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'color', 'pageNumbers', 'sharpen', 'quality',
-    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid'];
+    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart'];
   for (const k of allowed) if (k in patch && !['provider', 'format'].includes(k)) ed[k] = patch[k];
   if (ed.quality != null && !['standard', 'compact'].includes(ed.quality)) ed.quality = 'standard';
   normalize(ed);
@@ -183,6 +183,7 @@ export function setLayout(project, edId, page, layout) {
   if (willSpread && own % 2 === 0) throw new Error('spread layouts start on a left page (even page number)');
   const keys = p.slots.filter(Boolean);
   if (willSpread && !wasSpread && ed.pages[own + 1]) keys.push(...ed.pages[own + 1].slots.filter(Boolean));
+  if (p.layout !== layout) delete p.mirror;
   p.layout = layout;
   if (layout !== 'frei') delete p.frames;
   const n = slotCount(layout);
@@ -223,6 +224,7 @@ export function moveImage(project, edId, from, toPage) {
   const p = ed.pages[pageOwner(ed, toPage).owner];
   const moved = p.slots.find((x) => x?.key === src.key && !x.tone);
   if (moved && src.tone) { moved.tone = src.tone; if (src.toneStrength != null) moved.toneStrength = src.toneStrength; }
+  if (moved) { if (src.flipH) moved.flipH = true; if (src.flipV) moved.flipV = true; }
   return true;
 }
 
@@ -243,7 +245,7 @@ export function swapSlots(project, edId, a, b) {
     return;
   }
   // The tone belongs to the photo, the crop to the frame.
-  const carry = (x) => (x ? { key: x.key, ...(x.tone ? { tone: x.tone, toneStrength: x.toneStrength } : {}) } : null);
+  const carry = (x) => (x ? { key: x.key, ...(x.tone ? { tone: x.tone, toneStrength: x.toneStrength } : {}), ...(x.flipH ? { flipH: true } : {}), ...(x.flipV ? { flipV: true } : {}) } : null);
   pa.slots[a.slot] = carry(sb);
   pb.slots[b.slot] = carry(sa);
   normalize(ed);
@@ -681,11 +683,13 @@ export function toFreeLayout(project, edId, page, aspectOf = () => null) {
   if (p.layout === 'frei') return;
   const spread = isSpreadPage(p);
   const W = spread ? 2 * ed.w : ed.w, H = ed.h;
-  const frames = buildFrames(ed, own, aspectOf);
+  // Raw frames: the cell padding stays a setting of the photo and is not baked in twice.
+  const frames = buildFrames(ed, own, aspectOf, { cell: false });
   p.frames = frames.map((f) => ({ kind: f.kind, role: f.role, x: f.x / W, y: f.y / H, w: f.w / W, h: f.h / H }));
   p.layout = 'frei';
   if (spread) p.spread = true;
   delete p.variant;
+  delete p.mirror;
   normalize(ed);
 }
 
@@ -824,4 +828,115 @@ export function applyCustomLayout(project, edId, page, id) {
 export function deleteCustomLayout(project, id) {
   project.customLayouts = (project.customLayouts || []).filter((x) => x.id !== id);
   return { ok: true };
+}
+
+// ---------- 0.16: mirror layouts, arrange free frames, drop photos with a choice ----------
+
+export function mirrorLayout(project, edId, page) {
+  const ed = getEdition(project, edId);
+  const p = ed.pages[pageOwner(ed, page).owner];
+  if (!p) throw Object.assign(new Error(`no page ${page}`), { status: 400 });
+  if (p.layout === 'frei') { for (const f of p.frames || []) f.x = Math.max(0, 1 - f.x - f.w); return { mirrored: true }; }
+  if (p.mirror) delete p.mirror; else p.mirror = true;
+  return { mirrored: !!p.mirror };
+}
+
+function freePage(project, edId, page) {
+  const ed = getEdition(project, edId);
+  const p = ed.pages[pageOwner(ed, page).owner];
+  if (p?.layout !== 'frei') throw Object.assign(new Error('the page needs a free layout (edit_frames convert)'), { status: 400 });
+  return { ed, p };
+}
+const pickFrames = (p, indices) => [...new Set(Array.isArray(indices) ? indices : [])].map((i) => p.frames[i]).filter(Boolean);
+
+// One frame aligns to the page margins, several to the box around them.
+export function alignFreeFrames(project, edId, page, indices, mode) {
+  const { ed, p } = freePage(project, edId, page);
+  if (!['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'].includes(mode)) throw Object.assign(new Error(`invalid mode ${mode}`), { status: 400 });
+  const fr = pickFrames(p, indices);
+  if (!fr.length) return { moved: 0 };
+  let box;
+  if (fr.length === 1) {
+    const W = p.spread ? 2 * ed.w : ed.w, m = ed.margin ?? 12;
+    box = { x: m / W, y: m / ed.h, w: 1 - (2 * m) / W, h: 1 - (2 * m) / ed.h };
+  } else {
+    const x = Math.min(...fr.map((f) => f.x)), y = Math.min(...fr.map((f) => f.y));
+    box = { x, y, w: Math.max(...fr.map((f) => f.x + f.w)) - x, h: Math.max(...fr.map((f) => f.y + f.h)) - y };
+  }
+  for (const f of fr) {
+    if (mode === 'left') f.x = box.x; else if (mode === 'right') f.x = box.x + box.w - f.w; else if (mode === 'hcenter') f.x = box.x + (box.w - f.w) / 2;
+    else if (mode === 'top') f.y = box.y; else if (mode === 'bottom') f.y = box.y + box.h - f.h; else f.y = box.y + (box.h - f.h) / 2;
+  }
+  return { moved: fr.length };
+}
+
+// Equal gaps between three or more frames, first and last stay where they are.
+export function distributeFreeFrames(project, edId, page, indices, axis = 'h') {
+  const { p } = freePage(project, edId, page);
+  const [pos, size] = axis === 'v' ? ['y', 'h'] : ['x', 'w'];
+  const fr = pickFrames(p, indices).sort((a, b) => a[pos] - b[pos]);
+  if (fr.length < 3) return { moved: 0 };
+  const start = fr[0][pos], end = fr[fr.length - 1][pos] + fr[fr.length - 1][size];
+  const gap = (end - start - fr.reduce((s, f) => s + f[size], 0)) / (fr.length - 1);
+  let at = start;
+  for (const f of fr) { f[pos] = at; at += f[size] + gap; }
+  return { moved: fr.length };
+}
+
+// Stacking order. Photos and texts are bound to their frames by order, so they move along.
+export function moveFreeFrame(project, edId, page, index, to = 'front') {
+  const { p } = freePage(project, edId, page);
+  if (!p.frames[index]) throw Object.assign(new Error(`no frame ${index}`), { status: 400 });
+  let si = 0, ti = 0;
+  const items = p.frames.map((f) => ((f.kind || 'image') === 'image' ? { f, img: true, v: p.slots[si++] ?? null } : { f, img: false, v: p.texts[ti++] ?? { value: '' } }));
+  const restS = p.slots.slice(si), restT = p.texts.slice(ti);
+  const [it] = items.splice(index, 1);
+  const j = to === 'back' ? 0 : to === 'forward' ? Math.min(items.length, index + 1) : to === 'backward' ? Math.max(0, index - 1) : items.length;
+  items.splice(j, 0, it);
+  p.frames = items.map((x) => x.f);
+  p.slots = [...items.filter((x) => x.img).map((x) => x.v), ...restS];
+  p.texts = [...items.filter((x) => !x.img).map((x) => x.v), ...restT];
+  return { index: j, kind: it.img ? 'image' : 'text', slot: items.slice(0, j).filter((x) => x.img === it.img).length };
+}
+
+// Photos dropped on a page: add them and switch to the best suggested layout.
+export function addImagesSuggested(project, edId, page, keys, aspectOf = () => null) {
+  if (!getEdition(project, edId).pages[page]) throw Object.assign(new Error(`no page ${page}`), { status: 400 });
+  addImages(project, edId, page, keys);
+  const ed = getEdition(project, edId);
+  const own = pageOwner(ed, page).owner;
+  const p = ed.pages[own];
+  if (p.layout === 'frei') return { layout: 'frei' };
+  const spread = isSpreadPage(p);
+  const aspects = p.slots.filter(Boolean).map((s) => (s.aspect > 0 ? s.aspect : aspectOf(s.key)));
+  const best = suggestLayouts(ed, own, aspects, { spreadsOk: spread, limit: 30, auto: !spread })
+    .find((c) => (c.id === 'auto' ? !spread : (LAYOUTS[c.id]?.group === 'spread') === spread));
+  if (!best) return { layout: p.layout };
+  setLayout(project, edId, own, best.id);
+  if (best.variant != null) ed.pages[own].variant = best.variant; else delete ed.pages[own].variant;
+  return { layout: best.id };
+}
+
+// Photos dropped on a page: free frames at the drop point (fractions of the page or spread).
+export function addFreeImages(project, edId, page, keys, at = {}, aspectOf = () => null) {
+  const ed = getEdition(project, edId);
+  if (!ed.pages[page]) throw Object.assign(new Error(`no page ${page}`), { status: 400 });
+  const own = pageOwner(ed, page).owner;
+  if (ed.pages[own].layout !== 'frei') toFreeLayout(project, edId, own, aspectOf);
+  const p = ed.pages[own];
+  p.frames ||= [];
+  const W = p.spread ? 2 * ed.w : ed.w, H = ed.h;
+  const cx = Number.isFinite(at.x) ? at.x : 0.5, cy = Number.isFinite(at.y) ? at.y : 0.5;
+  keys.forEach((key, n) => {
+    const a = aspectOf(key) || 1.5;
+    let w = (ed.w * 0.4) / W, h = (ed.w * 0.4) / a / H;
+    if (h > 0.6) { h = 0.6; w = (h * H * a) / W; }
+    const x = Math.min(Math.max(0, cx - w / 2 + n * 0.03), 1 - w), y = Math.min(Math.max(0, cy - h / 2 + n * 0.03), 1 - h);
+    p.frames.push({ kind: 'image', x, y, w, h });
+    const nth = p.frames.filter((f) => (f.kind || 'image') === 'image').length - 1;
+    while (p.slots.length < nth) p.slots.push(null);
+    p.slots.splice(nth, 0, { key });
+  });
+  normalize(ed);
+  return { added: keys.length };
 }

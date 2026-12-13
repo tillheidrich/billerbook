@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0 – 13 Dec 2026
+
+What BookWright and Saal Design Software do and Billerbook did not (compared feature by feature)
+- **Flip photos** left-right or top-bottom, in the editor, the previews, the print PDF and IDML. Crop and subject point follow the mirrored photo; the file stays untouched. A flipped photo keeps its flip when it moves to another frame.
+- **Mirror a layout** with one click. The layout is built for the other page side and then flipped, so the inner margin stays at the gutter. Free layouts are mirrored frame by frame.
+- **Arrange free frames:** Shift-click selects several frames; align left, centre, right, top, middle, bottom (one frame aligns to the page margins), distribute three or more evenly, bring to front or send to back (photo and text move with their frame).
+- **Column grid** for free layouts (columns and rows inside the margins), shown on the page; frames snap to it.
+- **Page numbers from any page:** first numbered page, first number and last numbered page (front matter without numbers).
+- **Drop photos on a page** and choose: fitting layout (best suggestion for all photos of the page), as background, or free frames at the drop point.
+- MCP: `adjust_image` takes `flip_h`, `flip_v`; `edit_frames` gains `align`, `distribute`, `order`, `mirror_layout`; `update_edition` takes `pageNumberFrom`, `pageNumberTo`, `pageNumberStart`, `layoutGrid`.
+
+Fixes
+- Converting a page with cell padding to free frames applied the padding twice.
+- The mm fields of a free frame disappeared when the photo had cell padding.
+
+Tests: `test/v016.mjs` (flip in preview and PDF, mirror keeps the gutter, align/distribute/order, grid, page numbers, drop, validation, API).
+
 ## 0.15.0 – 13 Dec 2026
 
 Everything from Lightroom's Book module (checked panel by panel against Lightroom Classic)

@@ -357,7 +357,7 @@ server.tool('add_edition', 'Add an edition (another version of the same book, e.
   return text({ id: ed.id, name: ed.name, pages: ed.pages.length });
 });
 
-server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
+server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), pageNumberFrom / pageNumberTo (physical pages that carry a number), pageNumberStart (number shown on pageNumberFrom), layoutGrid {cols, rows, gap} (snap grid for free layouts), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
   project: P, edition: E, settings: z.record(z.string(), z.any()),
 }, async (a) => {
   if (remote && 'icc' in a.settings) remoteOnly('icc');
@@ -452,6 +452,7 @@ server.tool('adjust_image', 'Crop and cell settings for one frame (cell padding,
   radius: z.number().min(0).max(200).optional().describe('corner radius in mm for shape round'),
   border_mm: z.number().min(0).max(20).optional().describe('border width in mm (0 removes it)'), border_color: z.string().optional(),
   all: z.enum(['page', 'edition']).optional().describe('apply inset/shape/radius/border to every photo of the page or the edition'),
+  flip_h: z.boolean().optional().describe('mirror the photo left-right (the file stays untouched)'), flip_v: z.boolean().optional().describe('mirror the photo top-bottom'),
 }, async (a) => {
   const pid = await projectId(a.project);
   const patch = {};
@@ -468,6 +469,8 @@ server.tool('adjust_image', 'Crop and cell settings for one frame (cell padding,
   if (a.aspect != null) Object.assign(patch, { aspect: a.aspect >= 0.2 ? a.aspect : null, zoom: 1, ox: 0, oy: 0 });
   for (const k of ['zoom', 'ox', 'oy']) if (a[k] != null) patch[k] = a[k];
   if (a.fit) patch.fit = a.fit === 'contain' ? 'contain' : null;
+  if (a.flip_h != null) patch.flipH = a.flip_h || null;
+  if (a.flip_v != null) patch.flipV = a.flip_v || null;
   await op(pid, 'updateSlot', { edition: await editionId(pid, a.edition), page: a.page, slot: a.slot, patch });
   return text('ok');
 });
@@ -487,8 +490,9 @@ server.tool('fill_captions', 'Fill caption text frames from photo metadata, like
   return text(await op(pid, 'fillCaptions', { edition: await editionId(pid, a.edition), page: a.page, source: a.source, replace: a.replace, lang: a.lang }));
 });
 
-server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames.', {
-  project: P, edition: E, page: PAGE, action: z.enum(['convert', 'update', 'add_image', 'add_text', 'remove']),
+server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames, align or distribute several frames, change the stacking order, mirror the page layout (mirror_layout works on any page).', {
+  project: P, edition: E, page: PAGE, action: z.enum(['convert', 'update', 'add_image', 'add_text', 'remove', 'align', 'distribute', 'order', 'mirror_layout']),
+  indices: z.array(z.number()).optional().describe('frames for align/distribute'), mode: z.string().optional().describe('align: left|hcenter|right|top|vcenter|bottom (one frame aligns to the page margins); distribute: h|v; order: front|back|forward|backward'),
   index: z.number().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(),
 }, async (a) => {
   const pid = await projectId(a.project);
@@ -496,6 +500,10 @@ server.tool('edit_frames', 'Free layout editing on a page: convert to free frame
   if (a.action === 'convert') return text(await op(pid, 'toFreeLayout', { edition: eid, page: a.page }));
   if (a.action === 'add_image' || a.action === 'add_text') return text(await op(pid, 'addFreeFrame', { edition: eid, page: a.page, kind: a.action === 'add_text' ? 'text' : 'image' }));
   if (a.action === 'remove') return text(await op(pid, 'removeFreeFrame', { edition: eid, page: a.page, index: a.index }));
+  if (a.action === 'mirror_layout') return text(await op(pid, 'mirrorLayout', { edition: eid, page: a.page }));
+  if (a.action === 'align') return text(await op(pid, 'alignFreeFrames', { edition: eid, page: a.page, indices: a.indices ?? (a.index != null ? [a.index] : []), mode: a.mode }));
+  if (a.action === 'distribute') return text(await op(pid, 'distributeFreeFrames', { edition: eid, page: a.page, indices: a.indices || [], axis: a.mode === 'v' ? 'v' : 'h' }));
+  if (a.action === 'order') return text(await op(pid, 'moveFreeFrame', { edition: eid, page: a.page, index: a.index, to: a.mode || 'front' }));
   const rect = {}; for (const k of ['x', 'y', 'w', 'h']) if (a[k] != null) rect[k] = a[k];
   return text(await op(pid, 'updateFreeFrame', { edition: eid, page: a.page, index: a.index, rect }));
 });

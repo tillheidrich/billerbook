@@ -368,3 +368,14 @@ img.bgthumb{width:48px;height:32px;object-fit:cover;border-radius:3px}
 .sysfonts { max-height: 420px; margin-top: 10px; }
 .sysfonts .row { padding: 6px 8px; border-bottom: 1px solid var(--line-soft); }
 .sysfonts .small { font-size: 11px; }
+
+/* 0.16: several free frames, grid, drop menu */
+.frame.msel, .text-frame.msel { outline: 2px dashed var(--safelight); outline-offset: 1px; }
+.gridline { position: absolute; pointer-events: none; background: oklch(76% 0.13 75 / 0.35); }
+.gridline.v { top: 0; bottom: 0; width: 1px; }
+.gridline.h { left: 0; right: 0; height: 1px; }
+.drop-menu { position: fixed; z-index: 70; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--ink-2); border: 1px solid var(--line); border-radius: var(--r); box-shadow: 0 8px 24px oklch(0% 0 0 / 0.4); }
+.drop-menu button { text-align: left; padding: 7px 10px; background: none; border: 0; color: var(--text-1); border-radius: calc(var(--r) - 2px); cursor: pointer; font: inherit; }
+.drop-menu button:hover, .drop-menu button:focus-visible { background: var(--safelight-soft); outline: none; }
+.arrange .row { flex-wrap: wrap; }
+.btn.icon { min-width: 30px; padding-inline: 6px; }

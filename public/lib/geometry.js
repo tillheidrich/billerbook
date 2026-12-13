@@ -111,3 +111,13 @@ export function luminance(hex) {
   const [r, g, b] = hexToRgb(hex);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+// Mirrored photo (0.16): crop and focal point are worked out on the mirrored image, so editor,
+// previews and PDF agree. unflipRect maps a source rectangle back to the pixels of the file.
+export function flipFocal(focal, slot) {
+  if (!focal || !(slot?.flipH || slot?.flipV)) return focal;
+  return { ...focal, x: slot.flipH ? 1 - focal.x : focal.x, y: slot.flipV ? 1 - focal.y : focal.y };
+}
+export function unflipRect(r, iw, ih, slot) {
+  return { ...r, x: slot?.flipH ? iw - r.x - r.w : r.x, y: slot?.flipV ? ih - r.y - r.h : r.y };
+}

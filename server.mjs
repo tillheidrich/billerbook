@@ -99,6 +99,10 @@ const OPS = {
   setCellStyle: (p, a) => ops.setCellStyle(p, a.edition, a.patch || {}, { page: a.page ?? null }),
   toFreeLayout: (p, a) => ops.toFreeLayout(p, a.edition, a.page),
   updateFreeFrame: (p, a) => ops.updateFreeFrame(p, a.edition, a.page, a.index, a.rect || {}),
+  mirrorLayout: (p, a) => ops.mirrorLayout(p, a.edition, a.page),
+  alignFreeFrames: (p, a) => ops.alignFreeFrames(p, a.edition, a.page, a.indices || [], a.mode),
+  distributeFreeFrames: (p, a) => ops.distributeFreeFrames(p, a.edition, a.page, a.indices || [], a.axis),
+  moveFreeFrame: (p, a) => ops.moveFreeFrame(p, a.edition, a.page, a.index, a.to),
   addFreeFrame: (p, a) => ops.addFreeFrame(p, a.edition, a.page, a.kind),
   removeFreeFrame: (p, a) => ops.removeFreeFrame(p, a.edition, a.page, a.index),
   // Real file paths (drag & drop in the Mac app): single files are added as sources, folders as folders.
@@ -208,10 +212,13 @@ async function applyOp(id, op, args, by) {
   if (op === 'applyTemplate') {
     return withProject(id, async (p) => templateInto(p, args, await buildPool(p)), by);
   }
-  if (op === 'fillCaptions' || op === 'toFreeLayout') {
+  if (['fillCaptions', 'toFreeLayout', 'addImagesSuggested', 'addFreeImages'].includes(op)) {
     return withProject(id, async (p) => {
       const pool = await buildPool(p);
-      if (op === 'toFreeLayout') return ops.toFreeLayout(p, args.edition, args.page, (k) => { const it = pool.map.get(k); return it?.w ? it.w / it.h : null; });
+      const aspectOf = (k) => { const it = pool.map.get(k); return it?.w ? it.w / it.h : null; };
+      if (op === 'toFreeLayout') return ops.toFreeLayout(p, args.edition, args.page, aspectOf);
+      if (op === 'addImagesSuggested') return ops.addImagesSuggested(p, args.edition, args.page, Array.isArray(args.keys) ? args.keys.map(String) : [], aspectOf);
+      if (op === 'addFreeImages') return ops.addFreeImages(p, args.edition, args.page, Array.isArray(args.keys) ? args.keys.map(String) : [], { x: Number(args.at?.x), y: Number(args.at?.y) }, aspectOf);
       // Photo text like Lightroom's: caption (or title from the file's metadata), file name or capture date.
       const src = ['caption', 'filename', 'date'].includes(args.source) ? args.source : 'caption';
       const loc = args.lang === 'en' ? 'en-GB' : 'de-DE';
