@@ -53,6 +53,16 @@ const pv = await call('view_spread', { project: 'MCP Test', edition: 'Hardcover'
 const used = JSON.parse((await call('list_used_files', { project: 'MCP Test', edition: 'Hardcover' })).text); console.log('used files', used.length, used[0].tone);
 const ex2 = JSON.parse((await call('export_pdf', { project: 'MCP Test', edition: 'Hardcover', parts: ['proof', 'screen', 'filelist', 'epub'], out_dir: '/tmp/fbs-mcp/out2' })).text); console.log('export 0.11', ex2.state, ex2.files.map((f) => f.part).join(','));
 if (ex2.state !== 'done') throw new Error(ex2.error);
+// 0.16 tools through MCP only
+const ks = JSON.parse((await call('list_images', { project: 'MCP Test', edition: 'Hardcover', limit: 3 })).text).images.map((x) => x.key);
+console.log('fit', (await call('place_images', { project: 'MCP Test', edition: 'Hardcover', page: 4, keys: ks.slice(0, 2), mode: 'fit_layout' })).text.slice(0, 60));
+console.log('free', (await call('place_images', { project: 'MCP Test', edition: 'Hardcover', page: 5, keys: [ks[2]], mode: 'free', at_x: 0.3, at_y: 0.4 })).text);
+await call('adjust_image', { project: 'MCP Test', edition: 'Hardcover', page: 5, slot: 0, flip_h: true });
+console.log('mirror', (await call('edit_frames', { project: 'MCP Test', edition: 'Hardcover', page: 5, action: 'mirror_layout' })).text);
+console.log('align', (await call('edit_frames', { project: 'MCP Test', edition: 'Hardcover', page: 5, action: 'align', indices: [0], mode: 'hcenter' })).text);
+await call('update_edition', { project: 'MCP Test', edition: 'Hardcover', settings: { pageNumbers: 'outer', pageNumberFrom: 3, layoutGrid: { cols: 3, rows: 2 } } });
+await call('manage_project', { project: 'MCP Test', action: 'delete_edition', edition: 'Mini' });
+await call('manage_project', { project: 'MCP Test', action: 'rename', name: 'MCP Test' });
 // UI smoke: static + api
 for (const u of ['/', '/app.js', '/api/system', `/api/project/${p.id}/pool`, '/api/fonts.css', '/fonts/eb-garamond/eb-garamond-latin-400-normal.woff', `/api/design-catalog?p=${p.id}`]) { const r = await fetch(`http://127.0.0.1:${env.BILLERBOOK_PORT}${u}`); console.log(u, r.status); }
 console.log('ok mcp over stdio: tools, projects, layout, export, UI smoke');

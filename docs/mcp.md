@@ -63,6 +63,7 @@ A remote assistant works on your photo book projects only: it gets no tools that
 | `get_pages`, `view_spread` | read the layout; `view_spread` returns the spread as an image |
 | `view_overview` | the whole book as a contact sheet with page numbers, cover first; `from` and `count` page through long books |
 | `list_captureone_collections`, `use_captureone` | Capture One (Mac, app running): albums, projects and groups; use them as the photo source, processed files matched from an export folder |
+| `manage_project` | rename the project, delete an edition, remove a custom font |
 | `set_page_layout`, `shuffle_layout`, `place_images`, `adjust_image`, `make_full_bleed`, `swap_images`, `remove_image`, `pages`, `edit_frames` | edit pages |
 | `set_text`, `fill_captions`, `set_cover` | texts, captions from metadata, cover |
 | `page_tools` | duplicate pages, copy a layout to other pages, save / apply / delete your own layouts |

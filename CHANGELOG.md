@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.3 – 13 Dec 2026
+
+The MCP server covers everything the app does (52 tools)
+- New `manage_project`: rename the project, delete an edition (never the last one; not for remote assistants), remove a custom font.
+- `place_images` takes `mode`: `fit_layout` (add and switch to the best fitting layout), `free` (free frames at `at_x`/`at_y`), `background` (page background), like dropping photos on a page in the app.
+
 ## 0.16.2 – 13 Dec 2026
 
 Independent security review (gate G3): passed, no critical finding. Fixed anyway:

@@ -433,13 +433,35 @@ server.tool('set_page_layout', 'Set the layout of a page. Extra images that no l
   return text(r);
 });
 
-server.tool('place_images', 'Place images on a page. With slot: into that frame. Without slot: fill free frames, otherwise switch to the "auto" layout and append.', {
+server.tool('manage_project', 'Project housekeeping: rename the project, delete an edition (never the last one), remove a custom font.', {
+  project: P, action: z.enum(['rename', 'delete_edition', 'remove_font']), name: z.string().max(200).optional(), edition: z.string().optional(), family: z.string().optional(),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  if (a.action === 'rename') { if (!a.name?.trim()) throw new Error('name needed'); await op(pid, 'rename', { name: a.name.trim() }); return text('ok'); }
+  if (a.action === 'delete_edition') {
+    if (remote) remoteOnly('delete_edition');
+    if (!a.edition) throw new Error('edition needed');
+    const cur = await call(`/api/project/${pid}`);
+    if ((cur.editions || []).length < 2) throw new Error('the last edition cannot be deleted');
+    await op(pid, 'deleteEdition', { edition: await editionId(pid, a.edition) });
+    return text('ok');
+  }
+  if (!a.family) throw new Error('family needed');
+  await op(pid, 'removeFont', { family: a.family });
+  return text('ok');
+});
+
+server.tool('place_images', 'Place images on a page. With slot: into that frame. Without slot: append (fill free frames, otherwise the "auto" layout), fit_layout (add and switch to the best fitting layout), free (free frames at at_x/at_y) or background (first photo as page background).', {
   project: P, edition: E, page: PAGE, keys: z.array(z.string()), slot: z.number().optional(),
+  mode: z.enum(['append', 'fit_layout', 'free', 'background']).optional(), at_x: z.number().min(0).max(1).optional(), at_y: z.number().min(0).max(1).optional(),
   fit: z.enum(['fill', 'contain']).optional().describe('fill = crop to frame (default), contain = whole photo'),
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
   if (a.slot != null) await op(pid, 'placeImage', { edition: eid, page: a.page, slot: a.slot, key: a.keys[0], extra: a.fit === 'contain' ? { fit: 'contain' } : {} });
+  else if (a.mode === 'fit_layout') return text(await op(pid, 'addImagesSuggested', { edition: eid, page: a.page, keys: a.keys }));
+  else if (a.mode === 'free') return text(await op(pid, 'addFreeImages', { edition: eid, page: a.page, keys: a.keys, at: { x: a.at_x ?? 0.5, y: a.at_y ?? 0.5 } }));
+  else if (a.mode === 'background') await op(pid, 'setPageProps', { edition: eid, page: a.page, patch: { bgPhoto: { key: a.keys[0], opacity: 1 } } });
   else await op(pid, 'addImages', { edition: eid, page: a.page, keys: a.keys });
   return text('ok');
 });
