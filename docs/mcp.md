@@ -50,7 +50,7 @@ A remote assistant works on your photo book projects only: it gets no tools that
 | `set_sources` | folders, Lightroom catalog, collections, export folder |
 | `list_lightroom_collections`, `import_lightroom_book` | read the catalog, take over a Lightroom book |
 | `get_project`, `list_projects` | overview, placed / missing counts per edition |
-| `list_formats`, `list_layouts` | print shops (built-in and your own), formats, papers, profile status, layouts |
+| `list_formats`, `list_layouts` | print shops (built-in and your own), formats, papers, profile status, layouts with names; `list_layouts` with a page suggests the layouts that fit its photos (least cropping, most of the page used), including auto-grid variants |
 | `get_print_specs` | what the printer receives: PDF page sizes, single pages or spreads, page rules, spine width and its source, cover size and panel positions |
 | `set_print_setup` | print shop, format, paper, single pages / spreads, blank first and last page, spine value, cover measurements, colour |
 | `import_cover_template` | read the printer's cover template PDF (or its size) and use it exactly |

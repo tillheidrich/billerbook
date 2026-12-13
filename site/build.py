@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "0.13.3"
+VERSION = "0.14.0"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -298,6 +298,7 @@ def llms_txt():
              "- Runs locally on the Mac; photos are not uploaded. Also runs from source on Windows and Linux (Node.js 22.13+).",
              "- Input: any folder of JPEG/TIFF/PNG/WebP, or Lightroom Classic collections (catalog read-only). Books from Lightroom's Book module can be imported.",
              "- Several editions of one book from the same photo pool, each with its own print shop, format and page count.",
+             "- 57 page and spread layouts computed from the page size. The layout panel opens with the layouts that fit the photos on the page (least cropping, most of the page used) and shows every arrangement of the auto grid; MCP tool list_layouts gives the same suggestions for a page. Single pages and spreads can be dragged; spreads stay together.",
              "- Output: print PDFs with TrimBox/BleedBox, interior as single pages or spreads, cover as one sheet with spine. CMYK with ICC output intent or sRGB. Without a chosen profile, CMYK uses the first print profile installed on the Mac (PSO Coated v3 or FOGRA39 / ISO Coated v2); the preflight names it.",
              "- Spine width from the printer's formula or table per paper and page count, from the printer's cover template PDF, or entered manually.",
              "- Lightroom Classic plug-in keeps a collection per edition and one with missing photos.",
@@ -367,7 +368,7 @@ K = {
    "web": ("tillheidrich.de · 22 galleries", [("22", "Gallery pages read", "ok", "OK"), ("8", "Photos per garden, evenly spread", "", "Picked"), ("H1", "Titles became chapter pages", "ok", "Chapters"), ("Text", "Paragraphs became text pages", "", "Pages")],
           "How the example book was made", "A website in, a book out", "Botanical Stories came from 22 galleries in one import."),
   },
-  notes=[("Several editions.", "A big landscape hardcover and a short portrait softcover from the same photos."), ("Crop like Lightroom.", "Square, 4:5, 3:2, 16:9 or panorama per photo; Billerbook finds the subject and crops around it."), ("Captions.", "From the photo's metadata, editable on the page."), ("Your fonts.", "Nine open-licence typefaces built in, plus any font installed on your Mac or your own TTF or OTF.")],
+  notes=[("Several editions.", "A big landscape hardcover and a short portrait softcover from the same photos."), ("Crop like Lightroom.", "Square, 4:5, 3:2, 16:9 or panorama per photo; Billerbook finds the subject and crops around it."), ("Layouts that fit.", "57 layouts; the panel opens with the ones that fit the photos on the page."), ("Your fonts.", "Nine open-licence typefaces built in, plus any font installed on your Mac or your own TTF or OTF.")],
   steps_h="From folder to print shop", steps_h2="in an afternoon.",
   steps_cta="Download Billerbook",
   steps=[("Add photos.", "A folder, a Lightroom collection, a Capture One album or a web page."), ("Pick the print shop.", "Format, paper and binding; the spine follows from the page count."),
@@ -386,7 +387,8 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("0.13.3", "Print colour profile by default, reliable undo, page-count and file-size hints, from an independent review.", "2026-12-13"),
+  log=[("0.14.0", "57 layouts, a layout panel that opens with what fits the photos on the page, every auto-grid arrangement at a glance, drag single pages.", "2026-12-13"),
+       ("0.13.3", "Print colour profile by default, reliable undo, page-count and file-size hints, from an independent review.", "2026-12-13"),
        ("0.13.2", "Fixes a start error of the Mac app on first launch.", "2026-11-26"),
        ("0.13.1", "Any font installed on your Mac, Helvetica and Avenir included; fonts and styles from the page panel.", "2026-11-26"),
        ("0.13.0", "Fifteen book styles, four of them in the manner of well-known photo books, crop ratios like in Lightroom, portrait photos at full page height.", "2026-11-26"),
@@ -410,7 +412,7 @@ K = {
    ("Photos in", "From where they are.", "Billerbook reads photos where you keep them and never changes the originals.",
     [("Any folder", "JPEG, TIFF, PNG, WebP, HEIC; date, stars and captions from the metadata."), ("Lightroom Classic", "Collections as the pool, in their Lightroom order, also a custom one. The plug-in exports full-size print files with your edits and later only what you changed. Books from the Book module come over with their pages."), ("Capture One", "Albums, projects and groups of the open catalog or session; processed files are matched by name."), ("Web pages and PDFs", "A gallery page or an HTML file becomes chapters and plates; a PDF becomes pages.")]),
    ("Layouts and templates", "Start from a style.", "Fifteen templates set fonts, colours, cover and the rhythm of the pages: Monograph, Year book, Gallery, Botanical, Travel journal, Wedding, Christmas year review; Reportage, Chronicle, Cinematic and Backstage in the manner of well-known photo books, Street; and the lab classics Classic photo book, Collage and Memory book. Apply one to a finished book and it restyles the photo-book pages while your own pages stay. After that, every page is yours.",
-    [("Photo book layouts", "Plates on the Van de Graaf canon, chapter pages, text pages, diptychs and full-bleed spreads."), ("Free frames", "Move and size frames in millimetres, with snapping to thirds and the canon block."), ("Your layouts", "Save a page as a layout and use it on any page with the same number of photos."), ("Tones and graphics", "Black and white, four tones, paper textures and background graphics.")]),
+    [("57 layouts", "The panel opens with the layouts that fit the photos on the page, shows every arrangement of the auto grid and filters by number of photos. Plates on the Van de Graaf canon, triptychs, chapter pages, diptychs and full-bleed spreads."), ("Pages in any order", "Drag single pages or whole spreads in the strip; spreads stay together."), ("Free frames", "Move and size frames in millimetres, with snapping to thirds and the canon block."), ("Your layouts", "Save a page as a layout and use it on any page with the same number of photos."), ("Tones and graphics", "Black and white, four tones, paper textures and background graphics.")]),
    ("Editions", "Several books from one set of photos.", "A detailed landscape hardcover for you and a shorter portrait softcover for the family share the same photos. Each edition has its own print shop, format and page count, and layouts adapt when the format changes.", None),
    ("Cover and spine", "Sized by the page count.", "The cover follows from page count and paper: spine width from the printer's formula or table, turn-in and hinge from the profile, or exactly from the cover template PDF you download from the shop. ISBN barcodes are drawn as vectors.", None),
    ("Check before you order", "Three ways to look.", "Preflight lists what a print shop would reject. Soft proof shows the colours after the printer's CMYK conversion and marks what shifts. The page overview puts every spread on one sheet.",
@@ -479,7 +481,7 @@ K = {
    "web": ("tillheidrich.de · 22 Galerien", [("22", "Galerieseiten gelesen", "ok", "OK"), ("8", "Fotos je Garten, gleichmäßig verteilt", "", "Gewählt"), ("H1", "Titel wurden Kapitelseiten", "ok", "Kapitel"), ("Text", "Absätze wurden Textseiten", "", "Seiten")],
           "So entstand das Beispielbuch", "Eine Website rein, ein Buch raus", "Botanical Stories kam in einem Import aus 22 Galerien."),
   },
-  notes=[("Mehrere Editionen.", "Ein großes Hardcover quer und ein kurzes Softcover hochkant aus denselben Fotos."), ("Zuschnitt wie in Lightroom.", "Quadratisch, 4:5, 3:2, 16:9 oder Panorama pro Foto; Billerbook findet das Motiv und schneidet darum herum zu."), ("Bildunterschriften.", "Aus den Metadaten der Fotos, auf der Seite änderbar."), ("Deine Schriften.", "Neun freie Schriften eingebaut, dazu jede Schrift auf deinem Mac oder eigene TTF und OTF.")],
+  notes=[("Mehrere Editionen.", "Ein großes Hardcover quer und ein kurzes Softcover hochkant aus denselben Fotos."), ("Zuschnitt wie in Lightroom.", "Quadratisch, 4:5, 3:2, 16:9 oder Panorama pro Foto; Billerbook findet das Motiv und schneidet darum herum zu."), ("Passende Layouts.", "57 Layouts; das Panel beginnt mit denen, die zu den Fotos der Seite passen."), ("Deine Schriften.", "Neun freie Schriften eingebaut, dazu jede Schrift auf deinem Mac oder eigene TTF und OTF.")],
   steps_h="Vom Ordner zur Druckerei", steps_h2="an einem Nachmittag.",
   steps_cta="Billerbook laden",
   steps=[("Fotos holen.", "Ein Ordner, eine Lightroom-Sammlung, ein Capture-One-Album oder eine Webseite."), ("Druckerei wählen.", "Format, Papier und Bindung; der Rücken folgt aus der Seitenzahl."),
@@ -498,7 +500,8 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("0.13.3", "Druckfarbprofil von Anfang an, verlässliches Rückgängig, Hinweise zu Seitenzahl und Dateigröße, aus einer unabhängigen Prüfung.", "2026-12-13"),
+  log=[("0.14.0", "57 Layouts, ein Layout-Panel, das mit dem beginnt, was zu den Fotos der Seite passt, alle Anordnungen des Auto-Rasters auf einen Blick, einzelne Seiten verschieben.", "2026-12-13"),
+       ("0.13.3", "Druckfarbprofil von Anfang an, verlässliches Rückgängig, Hinweise zu Seitenzahl und Dateigröße, aus einer unabhängigen Prüfung.", "2026-12-13"),
        ("0.13.2", "Behebt einen Startfehler der Mac-App beim ersten Öffnen.", "2026-11-26"),
        ("0.13.1", "Jede Schrift auf deinem Mac, auch Helvetica und Avenir; Schriften und Stile direkt in den Seiteneinstellungen.", "2026-11-26"),
        ("0.13.0", "Fünfzehn Buchstile, vier davon im Stil bekannter Fotobücher, Zuschnitt mit Seitenverhältnis wie in Lightroom, Hochformate in voller Seitenhöhe.", "2026-11-26"),
@@ -521,7 +524,7 @@ K = {
    ("Fotos rein", "Von dort, wo sie liegen.", "Billerbook liest die Fotos dort, wo du sie aufbewahrst, und verändert die Originale nie.",
     [("Jeder Ordner", "JPEG, TIFF, PNG, WebP, HEIC; Datum, Sterne und Bildunterschriften aus den Metadaten."), ("Lightroom Classic", "Sammlungen als Bestand, in ihrer Lightroom-Reihenfolge, auch einer eigenen. Das Plug-in exportiert die Druckdateien in voller Größe mit deinen Entwicklungen und später nur, was du geändert hast. Bücher aus dem Buch-Modul kommen mit ihren Seiten."), ("Capture One", "Alben, Projekte und Gruppen aus dem offenen Katalog oder der Session; verarbeitete Dateien werden über den Namen zugeordnet."), ("Webseiten und PDFs", "Eine Galerieseite oder HTML-Datei wird zu Kapiteln und Tafeln, ein PDF zu Seiten.")]),
    ("Layouts und Vorlagen", "Mit einem Stil anfangen.", "Fünfzehn Vorlagen setzen Schriften, Farben, Umschlag und den Rhythmus der Seiten: Bildband, Jahresband, Galerie, Botanik, Reisetagebuch, Hochzeit, Jahresrückblick zu Weihnachten; Reportage, Zeitdokument, Kinematisch und Backstage im Stil bekannter Fotobücher, Straße; und die Labor-Klassiker Klassisches Fotobuch, Collage und Erinnerungsbuch. Auf ein fertiges Buch angewendet, bekommen die Fotobuchseiten den neuen Stil, deine eigenen Seiten bleiben. Danach gehört jede Seite dir.",
-    [("Fotobuch-Layouts", "Tafeln im Satzspiegel nach Van de Graaf, Kapitelseiten, Textseiten, Diptychen und randlose Doppelseiten."), ("Freie Rahmen", "Rahmen in Millimetern verschieben und skalieren, mit Einrasten an Dritteln und am Satzspiegel."), ("Eigene Layouts", "Eine Seite als Layout speichern und auf jede Seite mit gleich vielen Fotos setzen."), ("Tönungen und Grafiken", "Schwarzweiß, vier Tönungen, Papierstrukturen und Hintergrundgrafiken.")]),
+    [("57 Layouts", "Das Panel beginnt mit den Layouts, die zu den Fotos der Seite passen, zeigt alle Anordnungen des Auto-Rasters und filtert nach Fotoanzahl. Tafeln im Satzspiegel nach Van de Graaf, Triptychen, Kapitelseiten, Diptychen und randlose Doppelseiten."), ("Seiten in jeder Reihenfolge", "Einzelne Seiten oder ganze Doppelseiten im Streifen ziehen; Doppelseiten bleiben zusammen."), ("Freie Rahmen", "Rahmen in Millimetern verschieben und skalieren, mit Einrasten an Dritteln und am Satzspiegel."), ("Eigene Layouts", "Eine Seite als Layout speichern und auf jede Seite mit gleich vielen Fotos setzen."), ("Tönungen und Grafiken", "Schwarzweiß, vier Tönungen, Papierstrukturen und Hintergrundgrafiken.")]),
    ("Editionen", "Mehrere Bücher aus denselben Fotos.", "Ein ausführliches Hardcover quer für dich und ein kürzeres Softcover hochkant für die Familie teilen sich die Fotos. Jede Edition hat ihre eigene Druckerei, ihr Format und ihre Seitenzahl, und die Layouts passen sich beim Formatwechsel an.", None),
    ("Umschlag und Rücken", "Aus der Seitenzahl berechnet.", "Der Umschlag folgt aus Seitenzahl und Papier: Rückenbreite aus der Formel oder Tabelle der Druckerei, Einschlag und Falz aus dem Profil, oder exakt aus der Umschlagvorlage, die du bei der Druckerei lädst. ISBN-Barcodes werden als Vektoren gezeichnet.", None),
    ("Prüfen vor der Bestellung", "Drei Blicke aufs Buch.", "Die Prüfung listet, was eine Druckerei ablehnen würde. Der Softproof zeigt die Farben nach der CMYK-Umrechnung der Druckerei und markiert, was kippt. Die Seitenübersicht legt alle Doppelseiten auf einen Bogen.",
@@ -822,6 +825,7 @@ def how_page(t):
         if items:
             right = '<ul class="ticks">' + "".join(f'<li><b>{esc(x)}.</b> {esc(y)}</li>' for x, y in items) + '</ul>'
             if n == 1:
+                right += f'<figure class="ovfig u-mt36"><img src="{root}assets/img/app-layouts-014.webp" width="2000" height="1250" alt="{"The layout panel: layouts that fit the three photos on the page, every auto-grid arrangement, all 57 layouts" if en else "Das Layout-Panel: passende Layouts für die drei Fotos der Seite, alle Anordnungen des Auto-Rasters, alle 57 Layouts"}" loading="lazy"></figure>'
                 right += f'<figure class="ovfig u-mt36"><img src="{root}assets/img/app-templates-0131.webp" width="2000" height="1250" alt="{"The template picker with fifteen styles and a preview from your own photos" if en else "Die Vorlagenauswahl mit fünfzehn Stilen und einer Vorschau aus deinen Fotos"}" loading="lazy"></figure>'
                 right += f'<figure class="ovfig u-mt36"><img src="{root}assets/img/app-editor-012.webp" width="2000" height="1250" alt="{"A portrait plate at full page height, crop ratio and tone in the inspector" if en else "Ein Hochformat in voller Seitenhöhe, Zuschnitt und Tonung im Inspektor"}" loading="lazy"></figure>'
         elif n == 2:

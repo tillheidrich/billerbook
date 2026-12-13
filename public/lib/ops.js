@@ -147,12 +147,30 @@ export function deletePages(project, edId, from, count = 1) {
   return { removed: removed.length };
 }
 
+// Moves pages without breaking spreads: a spread travels with its right half, a drop between the
+// two halves of a spread lands after it, and a spread that would start on a right page gets a blank
+// page in front (returned as `added`). Without this, normalize() would turn the spread back into a
+// single page and clear the photos of the page behind it.
 export function movePages(project, edId, from, count, to) {
   const ed = getEdition(project, edId);
-  const block = ed.pages.splice(from, count);
-  const target = to > from ? to - count : to;
-  ed.pages.splice(Math.max(0, Math.min(target, ed.pages.length)), 0, ...block);
+  const P = ed.pages;
+  let a = Math.max(0, Math.min(from, P.length - 1)), b = Math.min(P.length, a + Math.max(1, count || 1));
+  if (P[a]?.spanned) a -= 1;
+  if (b < P.length && P[b]?.spanned) b += 1;
+  if (to > a && to < b) return { added: 0, at: a };
+  const block = P.splice(a, b - a);
+  let t = to > a ? to - block.length : to;
+  t = Math.max(0, Math.min(t, P.length));
+  if (P[t]?.spanned) t += 1;
+  P.splice(t, 0, ...block);
+  let added = 0;
+  for (let i = 0; i < P.length; i++) {
+    if (!isSpreadPage(P[i])) continue;
+    if (i % 2 === 0) { P.splice(i, 0, newPage('leer')); added++; i++; }
+    i++;
+  }
   normalize(ed);
+  return { added, at: t };
 }
 
 export function setLayout(project, edId, page, layout) {
@@ -616,6 +634,16 @@ export function summary(project, pool) {
 }
 
 // ---------- Speed tools ----------
+// Pick an arrangement of the auto grid directly (the variant thumbnails in the layout panel).
+export function setVariant(project, edId, page, variant) {
+  const ed = getEdition(project, edId);
+  const own = pageOwner(ed, page).owner;
+  const p = ed.pages[own];
+  if (p.layout !== 'auto' && p.layout !== 'dps-auto') setLayout(project, edId, own, 'auto');
+  p.variant = Math.max(0, Math.floor(Number(variant) || 0));
+  return { layout: p.layout, variant: p.variant };
+}
+
 // Space bar: next arrangement for the same photos (auto grid variant or another layout with the same count).
 export function shuffleLayout(project, edId, page) {
   const ed = getEdition(project, edId);

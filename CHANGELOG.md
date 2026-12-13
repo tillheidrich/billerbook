@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.0 – 13 Dec 2026
+
+Layouts
+- **57 layouts** (was 32): one large and one small, two offset, two small over one large, four in a row, four full bleed, one large and four small, twelve grid, photo with a text column, two photos with a caption, heading and photo, quote; in the photo-book family a small plate, a photo set low, a square, a small photo at the top, two plates at the same height and a triptych; spreads with both pages full bleed, a panorama with a white border, eight grid, full bleed with text, plate left with caption right, one plate per page, a small photo on the right page and plate left with two right.
+- **The layout panel starts with what fits:** layouts with exactly as many frames as the page has photos, scored by how little they crop and how much of the page they use; then every arrangement of the auto grid as thumbnails (the space bar cycles through the same list); then all layouts with filters for 1, 2, 3, 4+ photos, text and spreads.
+- Spread layouts are shown on right pages too and go to the left page of the opening; page 1 says why it has none.
+- MCP: `list_layouts` with a page returns the same suggestions and the layout names; `set_page_layout` takes an auto-grid `variant`.
+
+Pages
+- **Drag single pages** in the strip (spreads still move as a whole). Moving pages keeps spreads together: a drop between the two halves of a spread lands after it, and a spread that would start on a right page gets a blank page in front. Before, a page dropped behind a spread could lose its photos.
+
+Fixes
+- Selected layouts, active filters and edition tabs are highlighted again: boolean ARIA states were written as empty attributes, so the styles for "pressed" and "selected" never applied.
+
+Tests: `test/layouts.mjs` builds every layout on four formats, left and right pages and three photo sets (1,176 builds: on the page, no overlapping photo frames, slot counts) and checks suggestions; `test/pagemove.mjs`; `test/docs.mjs` also checks the layout count in README and website.
+
 ## 0.13.3 – 13 Dec 2026
 
 Fixes from an independent review (all eight findings)

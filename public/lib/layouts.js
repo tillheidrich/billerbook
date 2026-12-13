@@ -231,6 +231,135 @@ export const LAYOUTS = {
     build: (c) => (c.custom || []).map((f) => ({ kind: f.kind || 'image', role: f.role, x: f.x * c.W, y: f.y * c.H, w: f.w * c.W, h: f.h * c.H })),
   },
 
+  // ---- More single-page layouts (0.14) ----
+  'zwei-gross-klein': {
+    group: 'single', slots: 2,
+    build: (c) => { const b = contentBox(c); return (landscape(c) ? splitCols(b, [2, 1], c.g) : splitRows(b, [2, 1], c.g)).map(asImg); },
+  },
+  'zwei-versetzt': {
+    group: 'single', slots: 2,
+    build: (c) => {
+      const b = contentBox(c);
+      if (landscape(c)) {
+        const w1 = b.w * 0.58, h1 = b.h * 0.74, w2 = b.w - w1 - c.g, h2 = b.h * 0.64;
+        return [img(b.x, b.y, w1, h1), img(b.x + w1 + c.g, b.y + b.h - h2, w2, h2)];
+      }
+      const h1 = b.h * 0.58, w1 = b.w * 0.74, h2 = b.h - h1 - c.g, w2 = b.w * 0.64;
+      return [img(b.x, b.y, w1, h1), img(b.x + b.w - w2, b.y + h1 + c.g, w2, h2)];
+    },
+  },
+  'drei-oben': {
+    group: 'single', slots: 3,
+    build: (c) => {
+      const b = contentBox(c);
+      if (landscape(c)) { const [l, r] = splitCols(b, [1, 2], c.g); return [asImg(r), ...splitRows(l, [1, 1], c.g).map(asImg)]; }
+      const [t, u] = splitRows(b, [2, 3], c.g); return [asImg(u), ...splitCols(t, [1, 1], c.g).map(asImg)];
+    },
+  },
+  'vier-reihe': {
+    group: 'single', slots: 4,
+    build: (c) => { const b = contentBox(c); return (landscape(c) ? splitCols(b, [1, 1, 1, 1], c.g) : splitRows(b, [1, 1, 1, 1], c.g)).map(asImg); },
+  },
+  'vier-randlos': { group: 'single', slots: 4, build: (c) => grid({ x: 0, y: 0, w: c.W, h: c.H }, 2, 2, c.g) },
+  'fuenf-mosaik': {
+    group: 'single', slots: 5,
+    build: (c) => {
+      const b = contentBox(c);
+      const [a, rest] = landscape(c) ? splitCols(b, [1, 1], c.g) : splitRows(b, [1, 1], c.g);
+      return [asImg(a), ...grid(rest, 2, 2, c.g)];
+    },
+  },
+  'zwoelf-kontakt': { group: 'single', slots: 12, build: (c) => (landscape(c) ? grid(contentBox(c), 4, 3, c.g) : grid(contentBox(c), 3, 4, c.g)) },
+  'bild-spalte-text': {
+    group: 'single', slots: 1,
+    build: (c) => {
+      const b = contentBox(c);
+      if (landscape(c)) {
+        const [p, q] = splitCols(b, c.side === 'L' ? [68, 32] : [32, 68], c.g * 2);
+        const [im, tx] = c.side === 'L' ? [p, q] : [q, p];
+        return [asImg(im), txt(tx.x, tx.y, tx.w, tx.h, 'body')];
+      }
+      const [im, tx] = splitRows(b, [70, 30], c.g * 2);
+      return [asImg(im), txt(tx.x, tx.y, tx.w, tx.h, 'body')];
+    },
+  },
+  'zwei-legende': {
+    group: 'single', slots: 2,
+    build: (c) => {
+      const b = contentBox(c);
+      const [area, cap] = splitRows(b, [88, 12], c.g);
+      const parts = landscape(c) ? splitCols(area, [1, 1], c.g) : splitRows(area, [1, 1], c.g);
+      return [...parts.map(asImg), txt(cap.x, cap.y, cap.w, cap.h, 'caption')];
+    },
+  },
+  'titel-bild': {
+    group: 'single', slots: 1,
+    build: (c) => { const b = contentBox(c); const [t, a] = splitRows(b, [14, 86], c.g); return [txt(t.x, t.y, t.w, t.h, 'title'), asImg(a)]; },
+  },
+  zitat: {
+    group: 'text', slots: 0,
+    build: (c) => { const b = canonBox(c.W, c.H, c.side); return [txt(b.x, b.y + b.h * 0.3, b.w, b.h * 0.3, 'title'), txt(b.x, b.y + b.h * 0.64, b.w * 0.7, b.h * 0.1, 'caption')]; },
+  },
+  // ---- More photo-book (monograph) single pages ----
+  'tafel-klein': {
+    group: 'single', family: 'monograph', slots: 1,
+    build: (c) => [plate(c.aspects[0], canonBox(c.W, c.H, c.side), 0.72)],
+  },
+  'tafel-tief': {
+    group: 'single', family: 'monograph', slots: 1,
+    build: (c) => {
+      const b = canonBox(c.W, c.H, c.side);
+      const f = fit(c.aspects[0], b, 0.82);
+      f.y = b.y + b.h - f.h;
+      return [f];
+    },
+  },
+  'zwei-tafeln': {
+    group: 'single', family: 'monograph', slots: 2,
+    build: (c) => {
+      const b = canonBox(c.W, c.H, c.side);
+      const a1 = c.aspects[0] || 1.5, a2 = c.aspects[1] || 1.5;
+      if (landscape(c)) {
+        const h = Math.min(b.h * 0.72, (b.w - 2 * c.g) / (a1 + a2));
+        const w1 = h * a1, w2 = h * a2, x = b.x + (b.w - w1 - w2 - 2 * c.g) / 2, y = b.y + (b.h - h) / 2 - b.h * 0.04;
+        return [img(x, y, w1, h), img(x + w1 + 2 * c.g, y, w2, h)];
+      }
+      const w = Math.min(b.w * 0.86, (b.h - 2 * c.g) / (1 / a1 + 1 / a2));
+      const h1 = w / a1, h2 = w / a2, x = b.x + (b.w - w) / 2, y = b.y + (b.h - h1 - h2 - 2 * c.g) / 2;
+      return [img(x, y, w, h1), img(x, y + h1 + 2 * c.g, w, h2)];
+    },
+  },
+  triptychon: {
+    group: 'single', family: 'monograph', slots: 3,
+    build: (c) => {
+      const b = canonBox(c.W, c.H, c.side);
+      const as = [0, 1, 2].map((i) => c.aspects[i] || 1);
+      if (landscape(c)) {
+        const h = Math.min(b.h * 0.62, (b.w - 2 * c.g) / (as[0] + as[1] + as[2]));
+        let x = b.x + (b.w - h * (as[0] + as[1] + as[2]) - 2 * c.g) / 2;
+        const y = b.y + (b.h - h) / 2 - b.h * 0.04;
+        return as.map((a) => { const f = img(x, y, h * a, h); x += h * a + c.g; return f; });
+      }
+      const w = Math.min(b.w * 0.8, (b.h - 2 * c.g) / (1 / as[0] + 1 / as[1] + 1 / as[2]));
+      let y = b.y + (b.h - w * (1 / as[0] + 1 / as[1] + 1 / as[2]) - 2 * c.g) / 2;
+      const x = b.x + (b.w - w) / 2;
+      return as.map((a) => { const f = img(x, y, w, w / a); y += w / a + c.g; return f; });
+    },
+  },
+  'atem-oben': {
+    group: 'single', family: 'monograph', slots: 1,
+    build: (c) => {
+      const b = canonBox(c.W, c.H, c.side);
+      const a = c.aspects[0] || 1.5;
+      const ww = Math.min(b.w * 0.42, (b.h * 0.42) * a), hh = ww / a;
+      return [img(c.side === 'L' ? b.x : b.x + b.w - ww, b.y, ww, hh)];
+    },
+  },
+  quadrat: {
+    group: 'single', family: 'monograph', slots: 1,
+    build: (c) => { const b = canonBox(c.W, c.H, c.side); const s = Math.min(b.w, b.h) * 0.86; return [img(b.x + (b.w - s) / 2, b.y + (b.h - s) / 2 - b.h * 0.03, s, s)]; },
+  },
+
   // Spreads (only on left pages; the right page is taken over).
   'dps-voll': { group: 'spread', slots: 1, build: (c) => [img(0, 0, c.W, c.H)] },
   'dps-streifen': {
@@ -296,16 +425,121 @@ export const LAYOUTS = {
       return [...l, ...r];
     },
   },
+  // ---- More spreads (0.14) ----
+  'dps-zwei-voll': { group: 'spread', slots: 2, build: (c) => [img(0, 0, c.W / 2, c.H), img(c.W / 2, 0, c.W / 2, c.H)] },
+  'dps-panorama-weiss': { group: 'spread', slots: 1, build: (c) => [img(c.m, c.m, c.W - 2 * c.m, c.H - 2 * c.m)] },
+  'dps-acht': {
+    group: 'spread', slots: 8,
+    build: (c) => {
+      const pw = c.W / 2;
+      return [...grid({ x: c.m, y: c.m, w: pw - c.m - c.mi, h: c.H - 2 * c.m }, 2, 2, c.g), ...grid({ x: pw + c.mi, y: c.m, w: pw - c.mi - c.m, h: c.H - 2 * c.m }, 2, 2, c.g)];
+    },
+  },
+  'dps-voll-text': {
+    group: 'spread', slots: 1,
+    build: (c) => {
+      const pw = c.W / 2;
+      const rb = canonBox(pw, c.H, 'R');
+      return [img(0, 0, pw, c.H), txt(pw + rb.x, rb.y, rb.w, rb.h * 0.12, 'title'), txt(pw + rb.x, rb.y + rb.h * 0.16, rb.w, rb.h * 0.84, 'body')];
+    },
+  },
+  // Monograph: plate on the left page, caption on the right (mirror of dps-tafel-rechts).
+  'dps-tafel-links': {
+    group: 'spread', family: 'monograph', slots: 1,
+    build: (c) => {
+      const pw = c.W / 2;
+      const f = plate(c.aspects[0], canonBox(pw, c.H, 'L'));
+      const rb = canonBox(pw, c.H, 'R');
+      return [f, txt(pw + rb.x, rb.y + rb.h - Math.max(10, c.H / 16), rb.w * 0.7, Math.max(10, c.H / 16), 'caption')];
+    },
+  },
+  // Monograph: one plate on each page, both on the canon.
+  'dps-zwei-tafeln': {
+    group: 'spread', family: 'monograph', slots: 2,
+    build: (c) => {
+      const pw = c.W / 2;
+      const L = canonBox(pw, c.H, 'L'), R = canonBox(pw, c.H, 'R');
+      return [plate(c.aspects[0], L), plate(c.aspects[1], { ...R, x: pw + R.x })];
+    },
+  },
+  // Monograph: left page white, a small photo on the right page.
+  'dps-atem': {
+    group: 'spread', family: 'monograph', slots: 1,
+    build: (c) => {
+      const pw = c.W / 2;
+      const w = Math.min(pw, c.H) * 0.36;
+      const a = c.aspects[0] || 1.5;
+      const ww = a >= 1 ? w : w * a, hh = ww / a;
+      return [img(pw + (pw - ww) / 2, c.H * 0.45 - hh / 2, ww, hh)];
+    },
+  },
+  // Monograph: plate left, two plates right.
+  'dps-tafel-zwei': {
+    group: 'spread', family: 'monograph', slots: 3,
+    build: (c) => {
+      const pw = c.W / 2;
+      const L = canonBox(pw, c.H, 'L'), R = canonBox(pw, c.H, 'R');
+      const rb = { ...R, x: pw + R.x };
+      const parts = pw >= c.H ? splitCols(rb, [1, 1], c.g * 2) : splitRows(rb, [1, 1], c.g * 2);
+      return [plate(c.aspects[0], L), ...parts.map((p, i) => fit(c.aspects[i + 1], p))];
+    },
+  },
 };
 
 export const LAYOUT_ORDER = [
-  'auto', 'voll', 'passepartout', 'einzeln', 'galerie', 'bild-text', 'halb-text',
-  'zwei-a', 'zwei-b', 'zwei-randlos', 'drei-gross', 'drei-reihe', 'vier-raster', 'vier-eins-drei',
-  'sechs-raster', 'neun-kontakt', 'text', 'leer',
-  'tafel', 'tafel-legende', 'atem', 'atem-ecke', 'text-kanon', 'kapitel',
-  'dps-voll', 'dps-streifen', 'dps-voll-zwei', 'dps-voll-raster', 'dps-auto',
-  'dps-tafel-rechts', 'dps-diptychon', 'dps-randlos-weiss',
+  'auto', 'voll', 'passepartout', 'einzeln', 'galerie', 'bild-text', 'bild-spalte-text', 'titel-bild', 'halb-text',
+  'zwei-a', 'zwei-b', 'zwei-gross-klein', 'zwei-versetzt', 'zwei-randlos', 'zwei-legende',
+  'drei-gross', 'drei-oben', 'drei-reihe', 'vier-raster', 'vier-eins-drei', 'vier-reihe', 'vier-randlos',
+  'fuenf-mosaik', 'sechs-raster', 'neun-kontakt', 'zwoelf-kontakt', 'text', 'zitat', 'leer',
+  'tafel', 'tafel-legende', 'tafel-klein', 'tafel-tief', 'quadrat', 'atem', 'atem-ecke', 'atem-oben',
+  'zwei-tafeln', 'triptychon', 'text-kanon', 'kapitel',
+  'dps-voll', 'dps-zwei-voll', 'dps-streifen', 'dps-panorama-weiss', 'dps-voll-zwei', 'dps-voll-raster', 'dps-acht', 'dps-voll-text', 'dps-auto',
+  'dps-tafel-rechts', 'dps-tafel-links', 'dps-zwei-tafeln', 'dps-tafel-zwei', 'dps-diptychon', 'dps-randlos-weiss', 'dps-atem',
 ];
+
+// Layout suggestions for a page: layouts with exactly as many photo frames as the page has photos,
+// scored by how little the photos would be cropped (frame vs. photo aspect) and how much of the page
+// they fill. Auto-grid variants come as { id: 'auto', variant }. Used by the editor panel and the MCP.
+export function suggestLayouts(ed, ownerIndex, aspectsIn, { spreadsOk = ownerIndex % 2 === 1, limit = 10, auto = true } = {}) {
+  const aspects = aspectsIn.map((a) => a || 1.5);
+  const n = aspects.length;
+  if (!n) return [];
+  const out = [];
+  const score = (frames, W) => {
+    const ims = frames.filter((f) => f.kind === 'image');
+    if (ims.length !== n) return null;
+    let fill = 0, area = 0;
+    ims.forEach((f, i) => { const fa = f.w / f.h, a = aspects[i]; fill += Math.min(fa, a) / Math.max(fa, a); area += f.w * f.h; });
+    return 0.6 * (fill / n) + 0.4 * Math.min(1, area / (W * ed.h));
+  };
+  for (const id of LAYOUT_ORDER) {
+    const L = LAYOUTS[id];
+    const spread = L.group === 'spread';
+    if (L.group === 'text' || id === 'leer' || (spread && !spreadsOk)) continue;
+    if (L.slots === 'auto') continue;
+    if (L.slots !== n) continue;
+    const W = spread ? 2 * ed.w : ed.w;
+    const s = score(L.build(layoutCtx(ed, ownerIndex, aspects, spread)), W);
+    if (s != null) out.push({ id, score: s });
+  }
+  if (auto) for (const v of autoVariants(ed, ownerIndex, aspects)) out.push({ id: 'auto', variant: v.variant, score: score(v.frames, ed.w) + 0.02 });
+  return out.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+
+// Distinct arrangements of the auto grid for these photos (space bar cycles through them).
+export function autoVariants(ed, ownerIndex, aspects, max = 6) {
+  if (aspects.length < 2) return [];
+  const seen = new Set(), out = [];
+  for (let v = 0; v < 12 && out.length < max; v++) {
+    const ctx = layoutCtx(ed, ownerIndex, aspects.map((a) => a || 1.5), false);
+    ctx.variant = v;
+    const fr = LAYOUTS.auto.build(ctx);
+    const key = JSON.stringify(fr.map((f) => [Math.round(f.x), Math.round(f.y), Math.round(f.w)]));
+    if (seen.has(key)) continue;
+    seen.add(key); out.push({ variant: v, frames: fr });
+  }
+  return out;
+}
 
 export const isSpreadLayout = (id) => LAYOUTS[id]?.group === 'spread' || (id === 'frei-dps');
 

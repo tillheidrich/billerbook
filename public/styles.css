@@ -224,7 +224,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lay[aria-pressed="true"] { border-color: var(--safelight); background: var(--safelight-soft); }
 .lay svg { width: 100%; height: auto; display: block; }
 .lay svg .pg { fill: var(--lay-pg); } .lay svg .im { fill: var(--lay-im); } .lay svg .tx { fill: var(--lay-tx); }
-.lay-group { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.lay-group { font-size: 11px; color: var(--text-3); margin-top: 6px; }
+.lay-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 2px; }
+.lay-filter .chip { padding: 2px 8px; font-size: 11.5px; }
+.lay.far { opacity: .78; } .lay.far:hover { opacity: 1; }
+.lay:disabled { opacity: .35; cursor: not-allowed; }
+.mp[draggable="true"] { cursor: grab; }
+.mp.drop { outline: 2px solid var(--safelight); outline-offset: -2px; }
 .row { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .row.between { justify-content: space-between; }
 .field { display: grid; gap: 4px; }

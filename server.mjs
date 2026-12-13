@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as ops from './public/lib/ops.js';
 import { loadProfiles, saveProfile, deleteProfile, providers, readCoverTemplate } from './lib/profiles.mjs';
-import { LAYOUT_ORDER, COVER_ORDER, coverFrames, pageOwner, buildFrames } from './public/lib/layouts.js';
+import { LAYOUT_ORDER, COVER_ORDER, coverFrames, pageOwner, buildFrames, suggestLayouts } from './public/lib/layouts.js';
 import { findProvider, profileFromEdition } from './public/lib/providers.js';
 import { spineOf, coverSpec, luminance } from './public/lib/geometry.js';
 import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, DATA } from './lib/store.mjs';
@@ -95,6 +95,7 @@ const OPS = {
   makeFullBleed: (p, a) => ops.makeFullBleed(p, a.edition, a.page, a.slot),
   setCover: (p, a) => ops.setCover(p, a.edition, a),
   shuffleLayout: (p, a) => ops.shuffleLayout(p, a.edition, a.page),
+  setVariant: (p, a) => ops.setVariant(p, a.edition, a.page, a.variant),
   toFreeLayout: (p, a) => ops.toFreeLayout(p, a.edition, a.page),
   updateFreeFrame: (p, a) => ops.updateFreeFrame(p, a.edition, a.page, a.index, a.rect || {}),
   addFreeFrame: (p, a) => ops.addFreeFrame(p, a.edition, a.page, a.kind),
@@ -607,6 +608,15 @@ async function route(req, res) {
     const pr = await loadProject(m[1]);
     const pool = await buildPool(pr);
     return json(res, ops.summary(pr, pool.items));
+  }
+  if ((m = p.match(/^\/api\/project\/([\w-]+)\/suggest$/))) {
+    const pr = await loadProject(m[1]);
+    const pool = await buildPool(pr);
+    const ed = ops.getEdition(pr, url.searchParams.get('edition') || 0);
+    const page = Math.max(0, Math.min(ed.pages.length - 1, Number(url.searchParams.get('page')) || 0));
+    const own = pageOwner(ed, page).owner;
+    const aspects = (ed.pages[own]?.slots || []).filter(Boolean).map((s) => { const it = pool.map.get(s.key); return it?.w ? it.w / it.h : 1.5; });
+    return json(res, { page: own, photos: aspects.length, suggestions: suggestLayouts(ed, own, aspects, { limit: 12 }) });
   }
   if ((m = p.match(/^\/api\/project\/([\w-]+)\/overview\.jpg$/))) {
     const pr = await loadProject(m[1]);

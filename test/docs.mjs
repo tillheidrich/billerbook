@@ -11,6 +11,10 @@ for (const f of ['README.md', 'site/build.py', 'docs/mcp.md']) {
   const s = read(f);
   for (const m of s.matchAll(/(\d+) (?:MCP )?(?:tools|Werkzeugen|Werkzeuge)\b/g)) assert.equal(Number(m[1]), tools, `${f}: "${m[0]}" but mcp.mjs registers ${tools}`);
 }
+const { LAYOUT_ORDER } = await import('../public/lib/layouts.js');
+for (const f of ['README.md', 'site/build.py']) {
+  for (const m of read(f).matchAll(/(\d+) (?:page and spread )?(?:layouts|Layouts)\b/g)) if (Number(m[1]) > 20) assert.equal(Number(m[1]), LAYOUT_ORDER.length, `${f}: "${m[0]}" but there are ${LAYOUT_ORDER.length} layouts`);
+}
 const { STRINGS } = await import('../public/lib/i18n.js');
 const de = Object.keys(STRINGS.de), en = Object.keys(STRINGS.en);
 const missingEn = de.filter((k) => !(k in STRINGS.en)), missingDe = en.filter((k) => !(k in STRINGS.de));

@@ -1,5 +1,5 @@
 import { placement, spreadsOf, coverSpec, clamp, luminance, estimateSpine, spineOf } from './lib/geometry.js';
-import { LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor } from './lib/layouts.js';
+import { LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants } from './lib/layouts.js';
 import { findProvider, allProviders, registerProfiles, papersOf, editionSpecFrom, profileFromEdition, validateProfile } from './lib/providers.js';
 import * as ops from './lib/ops.js';
 import { t, tl, getLang, setLang, STRINGS } from './lib/i18n.js';
@@ -22,6 +22,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
+    // ARIA states need the words "true"/"false" (the styles for selected tabs and pressed buttons match on them).
+    if (k.startsWith('aria-') && typeof v === 'boolean') { el.setAttribute(k, String(v)); continue; }
     if (v == null || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
@@ -689,6 +691,24 @@ function miniSpread(idx, height) {
     const pg0 = pageGraphic(e, p);
     const gfxBase = pg0 && ['paper-warm', 'paper-cool', 'kraft', 'linen'].includes(pg0.id) ? (pg0.color || GRAPHICS.find((g) => g.id === pg0.id)?.color) : null;
     const pg = h('div', { class: 'mp', style: { left: `${left}px`, width: `${W * k}px`, background: gfxBase || p.bg || e.bg || '#fff' } });
+    // Single pages can be dragged on their own; spreads move as a whole with the spread tile.
+    if (!spread) {
+      pg.draggable = true;
+      pg.title = t('dragPage');
+      pg.addEventListener('dragstart', (ev) => { ev.stopPropagation(); ev.dataTransfer.setData('text/fbs-page', String(i)); });
+    }
+    pg.addEventListener('dragover', (ev) => { if (ev.dataTransfer.types.includes('text/fbs-page')) { ev.preventDefault(); ev.stopPropagation(); pg.classList.add('drop'); } });
+    pg.addEventListener('dragleave', () => pg.classList.remove('drop'));
+    pg.addEventListener('drop', (ev) => {
+      const from = ev.dataTransfer.getData('text/fbs-page');
+      if (from === '' || from == null) return;
+      ev.preventDefault(); ev.stopPropagation(); pg.classList.remove('drop');
+      const f = Number(from);
+      if (f === i) return;
+      const res = mutate((pr) => ops.movePages(pr, e.id, f, 1, i));
+      if (res?.added) toast(t('blankAdded', { n: res.added }));
+      S.page = null;
+    });
     for (const f of buildFrames(e, i, aspectOf)) {
       const st = { left: `${f.x * k}px`, top: `${f.y * k}px`, width: `${f.w * k}px`, height: `${f.h * k}px` };
       if (f.kind === 'text') { pg.append(h('div', { class: 'mt', style: { ...st, height: `${Math.min(f.h, 4) * k}px` } })); continue; }
@@ -794,20 +814,74 @@ function renderInspector() {
     const title = own.spread ? t('pagesN', { a: own.owner + 1, b: own.owner + 2 }) : t('pageN', { n: own.owner + 1 });
     const lays = h('div', { class: 'layouts' });
     const spreadsOk = own.owner % 2 === 1;
-    const list = LAYOUT_ORDER.filter((id) => LAYOUTS[id].group !== 'spread' || spreadsOk);
+    // On a right page, spread layouts go to the left page of the same opening (the first page has none).
+    const spreadTarget = spreadsOk ? own.owner : own.owner >= 2 ? own.owner - 1 : null;
+    const photoAspects = (p.slots || []).filter(Boolean).map((s) => aspectOf(s.key) || 1.5);
+    const nPhotos = photoAspects.length;
+    const variants = nPhotos >= 2 && !own.spread ? autoVariants(e, own.owner, photoAspects) : [];
+    const framesSvg = (frames, W) => `<svg viewBox="0 0 ${W} ${e.h}"><rect class="pg" width="${W}" height="${e.h}"/>${frames.map((f) => `<rect class="${f.kind === 'image' ? 'im' : 'tx'}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.kind === 'image' ? f.h : Math.min(f.h, e.h * 0.05)}"/>`).join('')}${W > e.w ? `<line x1="${e.w}" y1="0" x2="${e.w}" y2="${e.h}" stroke="#222" stroke-width="${e.w / 60}"/>` : ''}</svg>`;
+    const groupLabel = (text) => h('div', { class: 'lay-group', style: { gridColumn: '1 / -1' } }, text);
+    const layButton = (id, variant = null) => {
+      const L0 = LAYOUTS[id];
+      const isSp = L0.group === 'spread';
+      const target = isSp ? spreadTarget : own.owner;
+      const name = variant != null ? `${tl(id)} · ${t('variantN', { n: variant + 1 })}` : tl(id);
+      const title = isSp && !spreadsOk ? `${name} – ${spreadTarget == null ? t('spreadNoFirst') : t('spreadFromLeft')}` : name;
+      const active = p.layout === id && (variant == null || (p.variant || 0) === variant);
+      const v = variant != null ? variants.find((x) => x.variant === variant) : null;
+      const b = h('button', {
+        class: `lay${isSp && !spreadsOk ? ' far' : ''}`, title, 'aria-label': title, 'aria-pressed': active, disabled: target == null,
+        html: v ? framesSvg(v.frames, e.w) : layoutIcon(id, e, target ?? own.owner), style: isSp ? { gridColumn: 'span 2' } : null,
+      });
+      b.addEventListener('click', () => {
+        if (id === 'frei' || target == null) return;
+        if (variant != null) return mutate((pr) => ops.setVariant(pr, e.id, own.owner, variant));
+        mutate((pr) => ops.setLayout(pr, e.id, target, id));
+        if (target !== own.owner) S.page = target;
+      });
+      return b;
+    };
+    // 1. What fits the photos on this page, best first (fewest cropped photos, most of the page used).
+    const sug = nPhotos ? suggestLayouts(e, own.owner, photoAspects, { limit: 8, spreadsOk, auto: false }) : [];
+    if (sug.length) {
+      lays.append(groupLabel(t('laySuggest', { n: nPhotos })));
+      for (const s of sug) lays.append(layButton(s.id, s.id === 'auto' ? s.variant : null));
+    }
+    // 2. Every arrangement of the auto grid for these photos (the space bar cycles through the same list).
+    if (variants.length > 1) {
+      lays.append(groupLabel(t('layVariants')));
+      for (const v of variants) lays.append(layButton('auto', v.variant));
+    }
+    // 3. Everything, filterable by photo count.
+    const F = S.layFilter || 'all';
+    const filters = [['all', t('layAll')], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4+'], ['text', t('layText')], ['spread', t('laySpreads')]];
+    lays.append(h('div', { class: 'lay-filter', style: { gridColumn: '1 / -1' } }, ...filters.map(([k, l]) => h('button', { class: 'chip', 'aria-pressed': F === k, onclick: () => { S.layFilter = k; renderInspector(); } }, l))));
+    const fits = (id) => {
+      const L = LAYOUTS[id];
+      if (F === 'all') return true;
+      if (F === 'text') return L.group === 'text';
+      if (F === 'spread') return L.group === 'spread';
+      if (L.group === 'text' || id === 'leer') return false;
+      if (L.slots === 'auto') return true;
+      return F === '4' ? L.slots >= 4 : L.slots === Number(F);
+    };
+    const list = LAYOUT_ORDER.filter(fits);
     if (p.layout === 'frei') list.unshift('frei');
     let lastGroup = null;
     // Plain layouts first, then the photo-book (monograph) family, single pages before spreads.
     list.sort((a, b) => rank(a) - rank(b));
     function rank(id) { const L = LAYOUTS[id]; return (L.group === 'spread' ? 2 : 0) + (L.family === 'monograph' ? 1 : 0) + (id === 'frei' ? -1 : 0); }
+    lays.append(groupLabel(t('layAllTitle', { n: list.length })));
+    lastGroup = 'single';
     for (const id of list) {
       const L0 = LAYOUTS[id];
       const g = `${L0.group === 'spread' ? 'spread' : 'single'}${L0.family === 'monograph' ? '-mono' : ''}`;
-      if (g !== lastGroup && g !== 'single') lays.append(h('div', { class: 'lay-group', style: { gridColumn: '1 / -1' } }, g === 'single-mono' ? t('layoutsMono') : g === 'spread' ? t('layoutsSpread') : t('layoutsMonoSpread')));
+      if (g !== lastGroup && g !== 'single') {
+        const label = g === 'single-mono' ? t('layoutsMono') : g === 'spread' ? t('layoutsSpread') : t('layoutsMonoSpread');
+        lays.append(groupLabel(g.startsWith('spread') && !spreadsOk ? `${label} · ${spreadTarget == null ? t('spreadNoFirst') : t('spreadFromLeft')}` : label));
+      }
       lastGroup = g;
-      const b = h('button', { class: 'lay', title: tl(id), 'aria-pressed': p.layout === id, html: layoutIcon(id, e, own.owner), style: g.startsWith('spread') ? { gridColumn: 'span 2' } : null });
-      b.addEventListener('click', () => { if (id !== 'frei') mutate((pr) => ops.setLayout(pr, e.id, own.owner, id)); });
-      lays.append(b);
+      lays.append(layButton(id));
     }
     const mine = (S.project.customLayouts || []).filter((L) => !L.spread || spreadsOk);
     if (mine.length) {

@@ -3,6 +3,7 @@
 // other MCP client. It talks to the local Billerbook server and starts it if needed,
 // so changes made by the AI show up live in the browser UI.
 
+import { STRINGS } from './public/lib/i18n.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
@@ -307,10 +308,18 @@ server.tool('lightroom_usage', 'Which photos are in which edition, as Lightroom 
   return text(u.map((x) => ({ project: x.project, edition: x.edition, lightroomPhotos: x.ids.length, files: x.files.length, pages: x.pages })));
 });
 
-server.tool('list_layouts', 'Available page and cover layouts.', {}, async () => {
+server.tool('list_layouts', 'Available page and cover layouts with names. With project, edition and page: the best layouts for the photos on that page (fewest cropped photos, most of the page used), including auto-grid variants.', {
+  project: P.optional(), edition: E.optional(), page: PAGE.optional(),
+}, async (a) => {
   const s = await call('/api/system');
+  if (a.project && a.page != null) {
+    const pid = await projectId(a.project);
+    const eid = await editionId(pid, a.edition);
+    const sug = await call(`/api/project/${pid}/suggest?edition=${encodeURIComponent(eid)}&page=${a.page}`);
+    return text({ ...sug, names: Object.fromEntries(sug.suggestions.map((x) => [x.id, STRINGS.en.layouts[x.id] || x.id])) });
+  }
   return text({
-    page: s.layouts, cover: s.coverLayouts,
+    page: s.layouts, cover: s.coverLayouts, names: STRINGS.en.layouts,
     notes: {
       auto: 'justified grid, any number of photos, no cropping', voll: 'one photo full bleed', passepartout: 'one photo filling the margins', einzeln: 'one photo uncropped inside margins',
       galerie: 'small photo centred, lots of white', 'bild-text': 'photo + caption', 'halb-text': 'half-page bleed photo + text', text: 'title + body text',
@@ -416,9 +425,12 @@ server.tool('view_overview', 'See the whole book at once: a contact sheet of spr
   return { content: [{ type: 'text', text: note }, { type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg' }] };
 });
 
-server.tool('set_page_layout', 'Set the layout of a page. Extra images that no longer fit are returned.', { project: P, edition: E, page: PAGE, layout: z.string() }, async (a) => {
+server.tool('set_page_layout', 'Set the layout of a page. Extra images that no longer fit are returned. For layout "auto", variant picks one of its arrangements (see list_layouts with a page).', { project: P, edition: E, page: PAGE, layout: z.string(), variant: z.number().optional() }, async (a) => {
   const pid = await projectId(a.project);
-  return text(await op(pid, 'setLayout', { edition: await editionId(pid, a.edition), page: a.page, layout: a.layout }));
+  const eid = await editionId(pid, a.edition);
+  const r = await op(pid, 'setLayout', { edition: eid, page: a.page, layout: a.layout });
+  if (a.variant != null && (a.layout === 'auto' || a.layout === 'dps-auto')) await op(pid, 'setVariant', { edition: eid, page: a.page, variant: a.variant });
+  return text(r);
 });
 
 server.tool('place_images', 'Place images on a page. With slot: into that frame. Without slot: fill free frames, otherwise switch to the "auto" layout and append.', {
@@ -485,7 +497,7 @@ server.tool('swap_images', 'Swap two frames (also across pages).', { project: P,
   return text('ok');
 });
 
-server.tool('pages', 'Insert, delete or move pages.', {
+server.tool('pages', 'Insert, delete or move pages. move: pages [at, at+count) go before index to; spreads stay together, and if a spread would start on a right page a blank page is added (reported as added).', {
   project: P, edition: E, action: z.enum(['insert', 'delete', 'move']), at: z.number().optional(), count: z.number().default(1), to: z.number().optional(), layout: z.string().optional(),
 }, async (a) => {
   const pid = await projectId(a.project);
