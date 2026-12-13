@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- HTML book: spreads show the gutter in the middle; a single inner page sits where it does in the printed book (page 1 on the right, a last even page on the left). Phones held upright still turn the book into single pages.
+
 ## 0.16.0 – 13 Dec 2026
 
 What BookWright and Saal Design Software do and Billerbook did not (compared feature by feature)

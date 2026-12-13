@@ -11,6 +11,12 @@ html,body{margin:0;background:var(--bb-bg);color:var(--bb-ink);font:15px/1.5 -ap
 .bb-spread.single .bb-clip{width:auto;max-width:60%}
 .bb-spread.single .bb-clip img{width:auto;max-width:100%}
 .bb-spread figcaption{font-size:12px;opacity:.6;margin-top:8px;font-variant-numeric:tabular-nums}
+.bb-spread:not(.single) .bb-clip{position:relative}
+.bb-spread:not(.single) .bb-clip::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:7%;transform:translateX(-50%);pointer-events:none;background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.07) 40%,rgba(0,0,0,.18) 50%,rgba(255,255,255,.08) 51.5%,rgba(0,0,0,.05) 60%,rgba(0,0,0,0))}
+html:not(.bb-pages) .bb-spread.bb-side-r .bb-clip,html:not(.bb-pages) .bb-spread.bb-side-l .bb-clip{width:100%;max-width:none;background:none;box-shadow:none;justify-content:flex-end}
+html:not(.bb-pages) .bb-spread.bb-side-l .bb-clip{justify-content:flex-start}
+html:not(.bb-pages) .bb-spread.bb-side-r .bb-clip img,html:not(.bb-pages) .bb-spread.bb-side-l .bb-clip img{width:50%;max-width:50%;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+.bb-pages .bb-spread .bb-clip::after{display:none}
 /* Page mode (narrow screens, e.g. phones in portrait): one page at a time, cut from the spread image. */
 .bb-pages .bb-book{padding:8px 0 12px}
 .bb-pages .bb-spread:not(.single) .bb-clip{width:100%;max-height:none}
