@@ -38,6 +38,8 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Lightroom Classic, both ways.** Billerbook reads the catalog (also while Lightroom is open), uses your collections as the photo pool, shows Lightroom's previews and picks up captions. Books made in Lightroom's Book module can be imported with their pages, photo positions and crops. Billerbook itself never writes to the catalog. The optional Lightroom plug-in does, and only one thing: it keeps a collection per edition under *Billerbook* in the Collections panel, plus a *missing* collection with the photos that are not in the book yet. So you see in Lightroom which photos are in the book.
 
+**Cells like in Lightroom.** Padding inside the cell, a photo border in any width and colour, rounded or round (oval) frames, per photo or for every photo of a page or the whole book. Text opacity, page numbers at the top or bottom, photo text from the caption, the file name or the capture date, and favourite layouts (right-click a layout).
+
 **Everything the Book module does, and more.** Duplicate pages (`⌘D`), copy a page layout and paste it on other pages (`⇧⌘C`, `⇧⌘V`) or on every page with the same number of photos, save your own layouts, a background photo with opacity per page, page margin and photo gap per page, page numbers with per-page hiding.
 
 **No Lightroom needed.** Any folder of JPEG, TIFF, PNG or WebP works. Capture date, star rating and caption come from EXIF/XMP/IPTC.

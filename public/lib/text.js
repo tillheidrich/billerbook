@@ -47,7 +47,7 @@ const ROLE_BASE = {
   // Chapter opener (month, place, part of the book).
   chapter: { weight: 300, size: 54, leading: 1, tracking: -10, align: 'left', caps: false, italic: false },
 };
-export const STYLE_KEYS = ['family', 'weight', 'italic', 'size', 'leading', 'tracking', 'align', 'caps', 'color'];
+export const STYLE_KEYS = ['family', 'weight', 'italic', 'size', 'leading', 'tracking', 'align', 'caps', 'color', 'opacity'];
 
 // Presets offered in the style editor. Values only, no colours: colour follows the page unless set.
 export const STYLE_PRESETS = [
@@ -70,6 +70,7 @@ export function resolveStyle(ed, role, text = {}) {
   st.leading = Number(st.leading) || 1.3;
   st.tracking = Number(st.tracking) || 0;
   st.weight = Number(st.weight) || 400;
+  st.opacity = st.opacity == null ? 1 : Math.max(0.05, Math.min(1, Number(st.opacity) || 1));
   return st;
 }
 function pick(o) {

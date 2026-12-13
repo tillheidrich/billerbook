@@ -260,6 +260,22 @@ export function updateSlot(project, edId, page, slot, patch) {
   }
 }
 
+// The cell settings of one photo for every photo of the page or of the whole edition.
+export function setCellStyle(project, edId, patch, { page = null } = {}) {
+  const ed = getEdition(project, edId);
+  const keys = ['inset', 'shape', 'radius', 'border'];
+  let n = 0;
+  ed.pages.forEach((p, i) => {
+    if (page != null && i !== pageOwner(ed, page).owner) return;
+    for (const s of p.slots || []) {
+      if (!s) continue;
+      for (const k of keys) { if (!(k in patch)) continue; if (patch[k] == null) delete s[k]; else s[k] = structuredClone(patch[k]); }
+      n++;
+    }
+  });
+  return { photos: n };
+}
+
 export function setText(project, edId, page, idx, value) {
   const ed = getEdition(project, edId);
   const p = ed.pages[pageOwner(ed, page).owner];
@@ -702,7 +718,7 @@ export function removeFreeFrame(project, edId, page, index) {
 }
 
 // Fill empty caption frames from photo metadata (title / caption from Lightroom or XMP/IPTC).
-export function fillCaptions(project, edId, captionOf, { page = null } = {}) {
+export function fillCaptions(project, edId, captionOf, { page = null, replace = false } = {}) {
   const ed = getEdition(project, edId);
   let filled = 0;
   ed.pages.forEach((p, i) => {
@@ -714,7 +730,7 @@ export function fillCaptions(project, edId, captionOf, { page = null } = {}) {
     const caps = p.slots.filter(Boolean).map((s) => captionOf(s.key)).filter(Boolean);
     if (!caps.length) return;
     for (const f of texts) {
-      if (p.texts[f.text]?.value?.trim()) continue;
+      if (!replace && p.texts[f.text]?.value?.trim()) continue;
       p.texts[f.text] = { ...(p.texts[f.text] || {}), value: [...new Set(caps)].join(' · ') };
       filled++;
       break;

@@ -96,6 +96,7 @@ const OPS = {
   setCover: (p, a) => ops.setCover(p, a.edition, a),
   shuffleLayout: (p, a) => ops.shuffleLayout(p, a.edition, a.page),
   setVariant: (p, a) => ops.setVariant(p, a.edition, a.page, a.variant),
+  setCellStyle: (p, a) => ops.setCellStyle(p, a.edition, a.patch || {}, { page: a.page ?? null }),
   toFreeLayout: (p, a) => ops.toFreeLayout(p, a.edition, a.page),
   updateFreeFrame: (p, a) => ops.updateFreeFrame(p, a.edition, a.page, a.index, a.rect || {}),
   addFreeFrame: (p, a) => ops.addFreeFrame(p, a.edition, a.page, a.kind),
@@ -211,7 +212,17 @@ async function applyOp(id, op, args, by) {
     return withProject(id, async (p) => {
       const pool = await buildPool(p);
       if (op === 'toFreeLayout') return ops.toFreeLayout(p, args.edition, args.page, (k) => { const it = pool.map.get(k); return it?.w ? it.w / it.h : null; });
-      return ops.fillCaptions(p, args.edition, (k) => pool.map.get(k)?.caption || '', { page: args.page ?? null });
+      // Photo text like Lightroom's: caption (or title from the file's metadata), file name or capture date.
+      const src = ['caption', 'filename', 'date'].includes(args.source) ? args.source : 'caption';
+      const loc = args.lang === 'en' ? 'en-GB' : 'de-DE';
+      const textOf = (k) => {
+        const it = pool.map.get(k);
+        if (!it) return '';
+        if (src === 'filename') return String(it.name || '').replace(/\.[^.]+$/, '');
+        if (src === 'date') { const d = it.time ? new Date(it.time) : null; return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' }) : ''; }
+        return it.caption || '';
+      };
+      return ops.fillCaptions(p, args.edition, textOf, { page: args.page ?? null, replace: !!args.replace });
     }, by);
   }
   if (!OPS[op]) throw httpError(400, `unknown op: ${op}`);
@@ -737,7 +748,7 @@ async function route(req, res) {
       const local = { ...f, x: 0, y: 0 };
       const r = textFrameCommands(pr, st, tx.value, local, { rotate: f.role === 'spine' });
       overflow = r.overflow;
-      body = `<path d="${svgPath(r.cmds, 1)}" fill="${safeColor(st.color, luminance(bg) < 0.45 ? '#ffffff' : '#1a1a1a')}"/>`;
+      body = `<path d="${svgPath(r.cmds, 1)}" fill="${safeColor(st.color, luminance(bg) < 0.45 ? '#ffffff' : '#1a1a1a')}"${st.opacity < 1 ? ` fill-opacity="${st.opacity}"` : ''}/>`;
     }
     res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store', 'x-overflow': overflow ? '1' : '0' });
     return res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f.w} ${f.h}" width="${f.w}mm" height="${f.h}mm" overflow="visible">${body}</svg>`);

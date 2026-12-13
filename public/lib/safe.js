@@ -30,6 +30,11 @@ export function checkProject(project, { fix = false } = {}) {
       if (k === 'tone' && v != null && v !== '' && !(typeof v === 'string' && TONE_IDS.has(v))) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
       // Crop aspect of a photo in a frame: a plain ratio between 1:5 and 5:1.
       if (k === 'aspect' && /\.slots\.\d+$/.test(at) && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 5)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      // Cell settings of a photo (Lightroom cell panel): padding, shape, border.
+      if (/\.slots\.\d+$/.test(at) && k === 'inset' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 50)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/\.slots\.\d+$/.test(at) && k === 'radius' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 200)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/\.slots\.\d+$/.test(at) && k === 'shape' && v != null && !['rect', 'round', 'circle'].includes(v)) { problems.push({ path: here, value: v }); if (fix) delete o[k]; continue; }
+      if (/\.slots\.\d+$/.test(at) && k === 'border' && v != null && !(typeof v === 'object' && Number.isFinite(Number(v.w)) && Number(v.w) >= 0 && Number(v.w) <= 20 && (v.color == null || isColor(v.color)))) { problems.push({ path: here, value: '[border]' }); if (fix) delete o[k]; continue; }
       if (k === 'toneStrength' && v != null && !(typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1)) { problems.push({ path: here, value: v }); if (fix) o[k] = safeNumber(v); continue; }
       // A page subset only exists while exporting; a stored one is never legitimate.
       if (k === 'subset' && /^editions\.\d+$/.test(at)) { problems.push({ path: here, value: '[subset]' }); if (fix) delete o[k]; continue; }

@@ -357,7 +357,7 @@ server.tool('add_edition', 'Add an edition (another version of the same book, e.
   return text({ id: ed.id, name: ed.name, pages: ed.pages.length });
 });
 
-server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
+server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
   project: P, edition: E, settings: z.record(z.string(), z.any()),
 }, async (a) => {
   if (remote && 'icc' in a.settings) remoteOnly('icc');
@@ -444,12 +444,27 @@ server.tool('place_images', 'Place images on a page. With slot: into that frame.
   return text('ok');
 });
 
-server.tool('adjust_image', 'Crop control for one frame: zoom ≥ 1, ox/oy from -1 (left/top) to 1 (right/bottom), fit fill|contain, aspect = crop ratio like Lightroom (1 = square, 0.8 = 4:5, 1.5 = 3:2, 0 = the photo\'s own). Layouts that follow the photos (auto, plate) shape the frame to that ratio.', {
+server.tool('adjust_image', 'Crop and cell settings for one frame (cell padding, rounded or round frame, photo border, like Lightroom\'s Cell panel; all = page|edition applies those to every photo). Crop control: zoom ≥ 1, ox/oy from -1 (left/top) to 1 (right/bottom), fit fill|contain, aspect = crop ratio like Lightroom (1 = square, 0.8 = 4:5, 1.5 = 3:2, 0 = the photo\'s own). Layouts that follow the photos (auto, plate) shape the frame to that ratio.', {
   project: P, edition: E, page: PAGE, slot: z.number(), zoom: z.number().optional(), ox: z.number().optional(), oy: z.number().optional(), fit: z.enum(['fill', 'contain']).optional(),
   aspect: z.number().min(0).max(5).optional(),
+  inset: z.number().min(0).max(50).optional().describe('cell padding in mm (photo inset inside its frame)'),
+  shape: z.enum(['rect', 'round', 'circle']).optional().describe('frame shape: rect, round (rounded corners, see radius) or circle (oval in non-square frames)'),
+  radius: z.number().min(0).max(200).optional().describe('corner radius in mm for shape round'),
+  border_mm: z.number().min(0).max(20).optional().describe('border width in mm (0 removes it)'), border_color: z.string().optional(),
+  all: z.enum(['page', 'edition']).optional().describe('apply inset/shape/radius/border to every photo of the page or the edition'),
 }, async (a) => {
   const pid = await projectId(a.project);
   const patch = {};
+  const cell = {};
+  if (a.inset != null) cell.inset = a.inset || null;
+  if (a.shape) cell.shape = a.shape === 'rect' ? null : a.shape;
+  if (a.radius != null) cell.radius = a.radius;
+  if (a.border_mm != null) cell.border = a.border_mm > 0 ? { w: a.border_mm, color: a.border_color || '#ffffff' } : null;
+  if (a.all && Object.keys(cell).length) {
+    const eid = await editionId(pid, a.edition);
+    return text(await op(pid, 'setCellStyle', { edition: eid, patch: cell, page: a.all === 'page' ? a.page : null }));
+  }
+  Object.assign(patch, cell);
   if (a.aspect != null) Object.assign(patch, { aspect: a.aspect >= 0.2 ? a.aspect : null, zoom: 1, ox: 0, oy: 0 });
   for (const k of ['zoom', 'ox', 'oy']) if (a[k] != null) patch[k] = a[k];
   if (a.fit) patch.fit = a.fit === 'contain' ? 'contain' : null;
@@ -467,9 +482,9 @@ server.tool('shuffle_layout', 'Next arrangement for the photos on a page (anothe
   return text(await op(pid, 'shuffleLayout', { edition: await editionId(pid, a.edition), page: a.page }));
 });
 
-server.tool('fill_captions', 'Fill empty caption text frames from photo metadata (Lightroom caption, XMP/IPTC description or title). Whole edition or one page.', { project: P, edition: E, page: z.number().optional() }, async (a) => {
+server.tool('fill_captions', 'Fill caption text frames from photo metadata, like Lightroom\'s photo text: source caption (Lightroom caption, XMP/IPTC description or title), filename or date (capture date). Only empty frames unless replace. Whole edition or one page.', { project: P, edition: E, page: z.number().optional(), source: z.enum(['caption', 'filename', 'date']).default('caption'), replace: z.boolean().default(false), lang: z.enum(['de', 'en']).default('de') }, async (a) => {
   const pid = await projectId(a.project);
-  return text(await op(pid, 'fillCaptions', { edition: await editionId(pid, a.edition), page: a.page }));
+  return text(await op(pid, 'fillCaptions', { edition: await editionId(pid, a.edition), page: a.page, source: a.source, replace: a.replace, lang: a.lang }));
 });
 
 server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames.', {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0 – 13 Dec 2026
+
+Everything from Lightroom's Book module (checked panel by panel against Lightroom Classic)
+- **Cell:** padding inside the cell (mm), a photo border with width and colour, and a rectangular, rounded (corner radius) or round (oval) frame. Per photo, or for every photo of the page or the whole book with one click. Works in the editor, the previews and the print PDF (clipping path and stroke, the border lies inside the photo's edge).
+- **Type:** text opacity, also in the PDF (transparency via ExtGState, allowed in PDF/X-4).
+- **Page numbers** at the top as well (outer or centred).
+- **Photo text** from the caption, the file name or the capture date; can replace existing text.
+- **Favourite layouts:** right-click a layout; favourites get their own group in the panel.
+- MCP: `adjust_image` takes `inset`, `shape`, `radius`, `border_mm`, `border_color` and `all` (page or edition); `fill_captions` takes `source` and `replace`; `update_edition` knows the new page number positions.
+
+Tests: `test/cell.mjs` checks padding, shapes, border, validation, text opacity, the PDF (clip, stroke, ExtGState, qpdf) and the preview.
+
 ## 0.14.0 – 13 Dec 2026
 
 Layouts

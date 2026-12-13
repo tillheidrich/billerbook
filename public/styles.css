@@ -175,6 +175,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .frame { position: absolute; overflow: hidden; background: oklch(92% 0 0); }
 .frame.img-empty { background: oklch(93% 0 0); box-shadow: inset 0 0 0 1px oklch(80% 0 0); display: grid; place-items: center; color: oklch(60% 0 0); font-size: 20px; }
 .frame.has { cursor: grab; background: transparent; }
+.cell-fields { display: grid; gap: 6px; margin: 8px 0; }
+.cell-fields input[type=color] { width: 32px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; align-self: end; }
+.frame-border { position: absolute; inset: 0; border-style: solid; box-sizing: border-box; pointer-events: none; z-index: 1; }
 .frame.has.contain { background: transparent; }
 .frame.panning { cursor: grabbing; }
 .frame img { position: absolute; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
@@ -227,6 +230,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .lay-group { font-size: 11px; color: var(--text-3); margin-top: 6px; }
 .lay-filter { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 2px; }
 .lay-filter .chip { padding: 2px 8px; font-size: 11.5px; }
+.lay { position: relative; }
+.lay.fav::after { content: '★'; position: absolute; top: 1px; right: 4px; font-size: 10px; color: var(--safelight); }
 .lay.far { opacity: .78; } .lay.far:hover { opacity: 1; }
 .lay:disabled { opacity: .35; cursor: not-allowed; }
 .mp[draggable="true"] { cursor: grab; }

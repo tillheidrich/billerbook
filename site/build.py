@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -37,7 +37,7 @@ T = {
    ("w7", "Your print shop, its rules", "208 formats from Blurb, Amazon KDP, Lulu, IngramSpark, Mixam, Saal Digital, CEWE, WhiteWall, PrestoPhoto and WIRmachenDRUCK, plus standard photo book, book and magazine sizes and a special size for every binding. The spine width follows from page count and paper, using the printer's own formula or table. Hand your assistant the print shop's data sheet PDF and it sets up trim, bleed, cover and page rules from it. Magazines come with saddle stitching and a separate four-page cover if the printer wants one.", "app-printsettings.webp", None),
    ("w6", "In the book, and visible in Lightroom", "Billerbook reads your Lightroom Classic catalog and never writes to it, and lays out in the order of your collection, custom order included. The optional plug-in exports the print files with your edits, keeps a collection per edition in Lightroom and one with the photos still missing. Books from the Book module import with their pages, and the 240-page limit is gone: that one comes from Blurb, not from your book.", "app-overview-012.webp", None),
    ("w6", "Fifteen book styles", "From a quiet monograph to loud backstage: Reportage in black and white on dark paper, Chronicle with place and date under every photo, Cinematic with lots of full bleed, Street, and the classic lab look. Apply one to a finished book and it takes the style while your own pages stay. Preview with your own photos first.", "app-templates-0131.webp", None),
-   ("w6", "Everything the Book module does", "Duplicate pages, copy a layout to the next page or to every page with the same number of photos, save your own layouts, set a background photo with opacity, change margin and gap on one page, hide a page number.", "app-pagetools.webp", None),
+   ("w6", "Everything the Book module does", "Duplicate pages, copy a layout to the next page or to every page with the same number of photos, save your own layouts and mark favourites, pad a photo inside its cell, give it a border or a rounded or round frame, set a background photo with opacity, text opacity, page numbers top or bottom, photo text from caption, file name or date.", "app-pagetools.webp", None),
    ("w6", "Cover with a real spine", "The cover is sized from page count and paper, including spine width, turn-in and hinge. Billerbook sets the title and spine text, and you can change both. Preflight warns about low resolution, the glue zone, page limits and an estimated spine before you pay.", "app-cover-012.webp", None),
   ],
   klabels=["Cropping", "Keyboard", "AI assistants", "Print shops", "Lightroom Classic", "Styles", "Pages", "Cover"],
@@ -123,7 +123,7 @@ T = {
    ("w7", "Deine Druckerei, ihre Regeln", "208 Formate von WIRmachenDRUCK, Saal Digital, CEWE, WhiteWall, Blurb, Amazon KDP, Lulu, IngramSpark, Mixam und PrestoPhoto, dazu gängige Fotobuch-, Buch- und Magazinformate und ein Sonderformat für jede Bindung. Die Rückenbreite folgt aus Seitenzahl und Papier, nach Formel oder Tabelle der Druckerei. Gib deinem Assistenten das Datenblatt der Druckerei als PDF, dann richtet er Endformat, Beschnitt, Umschlag und Seitenregeln danach ein. Magazine gibt es mit Rückendrahtheftung und auf Wunsch mit separatem vierseitigem Umschlag.", "app-printsettings.webp", None),
    ("w6", "Im Buch, und in Lightroom sichtbar", "Billerbook liest deinen Lightroom-Classic-Katalog, schreibt nie hinein und gestaltet in der Reihenfolge deiner Sammlung, auch einer eigenen. Das Plug-in exportiert die Druckdateien mit deinen Entwicklungen, legt eine Sammlung je Edition an und eine mit den Fotos, die noch fehlen. Bücher aus dem Buch-Modul kommen samt Seiten mit, und die 240-Seiten-Grenze fällt weg: Die kommt von Blurb, nicht von deinem Buch.", "app-overview-012.webp", None),
    ("w6", "Fünfzehn Buchstile", "Von der ruhigen Monografie bis Backstage: Reportage in Schwarzweiß auf dunklem Papier, Zeitdokument mit Ort und Datum unter jedem Foto, Kinematisch mit viel Randlosem, Straße und der klassische Fotobuch-Look. Auf ein fertiges Buch angewendet übernimmt es den Stil, deine eigenen Seiten bleiben. Vorher mit deinen Fotos ansehen.", "app-templates-0131.webp", None),
-   ("w6", "Alles, was das Buch-Modul kann", "Seiten duplizieren, ein Layout auf die nächste Seite oder alle Seiten mit gleich vielen Fotos übertragen, eigene Layouts speichern, Hintergrundfoto mit Deckkraft, Rand und Abstand je Seite, Seitenzahl ausblenden.", "app-pagetools.webp", None),
+   ("w6", "Alles, was das Buch-Modul kann", "Seiten duplizieren, ein Layout auf die nächste Seite oder alle Seiten mit gleich vielen Fotos übertragen, eigene Layouts speichern und als Favorit markieren, Füllung in der Zelle, Fotorand, abgerundete oder runde Rahmen, Hintergrundfoto mit Deckkraft, Text-Deckkraft, Seitenzahlen oben oder unten, Fototext aus Bildunterschrift, Dateiname oder Datum.", "app-pagetools.webp", None),
    ("w6", "Umschlag mit echtem Buchrücken", "Der Umschlag wird aus Seitenzahl und Papier berechnet, mit Rückenbreite, Einschlag und Falz. Billerbook setzt Titel und Rückentext, du kannst beides ändern. Die Prüfung meldet zu geringe Auflösung, die Klebezone, Seitengrenzen und einen geschätzten Rücken, bevor du bezahlst.", "app-cover-012.webp", None),
   ],
   klabels=["Zuschnitt", "Tastatur", "KI-Assistenten", "Druckereien", "Lightroom Classic", "Stile", "Seiten", "Umschlag"],
@@ -298,6 +298,7 @@ def llms_txt():
              "- Runs locally on the Mac; photos are not uploaded. Also runs from source on Windows and Linux (Node.js 22.13+).",
              "- Input: any folder of JPEG/TIFF/PNG/WebP, or Lightroom Classic collections (catalog read-only). Books from Lightroom's Book module can be imported.",
              "- Several editions of one book from the same photo pool, each with its own print shop, format and page count.",
+             "- Cell settings like Lightroom's Book module: padding inside the cell, photo border (width, colour), rectangular, rounded or round (oval) frame, per photo or for every photo of a page or the book; text opacity; page numbers top or bottom, outer or centred; photo text from caption, file name or capture date; favourite layouts.",
              "- 57 page and spread layouts computed from the page size. The layout panel opens with the layouts that fit the photos on the page (least cropping, most of the page used) and shows every arrangement of the auto grid; MCP tool list_layouts gives the same suggestions for a page. Single pages and spreads can be dragged; spreads stay together.",
              "- Output: print PDFs with TrimBox/BleedBox, interior as single pages or spreads, cover as one sheet with spine. CMYK with ICC output intent or sRGB. Without a chosen profile, CMYK uses the first print profile installed on the Mac (PSO Coated v3 or FOGRA39 / ISO Coated v2); the preflight names it.",
              "- Spine width from the printer's formula or table per paper and page count, from the printer's cover template PDF, or entered manually.",
@@ -387,7 +388,8 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("0.14.0", "57 layouts, a layout panel that opens with what fits the photos on the page, every auto-grid arrangement at a glance, drag single pages.", "2026-12-13"),
+  log=[("0.15.0", "Everything from Lightroom's Book module: cell padding, photo borders, rounded and round frames, text opacity, page numbers at the top, photo text from file name or date, favourite layouts.", "2026-12-13"),
+       ("0.14.0", "57 layouts, a layout panel that opens with what fits the photos on the page, every auto-grid arrangement at a glance, drag single pages.", "2026-12-13"),
        ("0.13.3", "Print colour profile by default, reliable undo, page-count and file-size hints, from an independent review.", "2026-12-13"),
        ("0.13.2", "Fixes a start error of the Mac app on first launch.", "2026-11-26"),
        ("0.13.1", "Any font installed on your Mac, Helvetica and Avenir included; fonts and styles from the page panel.", "2026-11-26"),
@@ -500,7 +502,8 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("0.14.0", "57 Layouts, ein Layout-Panel, das mit dem beginnt, was zu den Fotos der Seite passt, alle Anordnungen des Auto-Rasters auf einen Blick, einzelne Seiten verschieben.", "2026-12-13"),
+  log=[("0.15.0", "Alles aus dem Buch-Modul von Lightroom: Füllung in der Zelle, Fotorand, abgerundete und runde Rahmen, Text-Deckkraft, Seitenzahlen oben, Fototext aus Dateiname oder Datum, Lieblingslayouts.", "2026-12-13"),
+       ("0.14.0", "57 Layouts, ein Layout-Panel, das mit dem beginnt, was zu den Fotos der Seite passt, alle Anordnungen des Auto-Rasters auf einen Blick, einzelne Seiten verschieben.", "2026-12-13"),
        ("0.13.3", "Druckfarbprofil von Anfang an, verlässliches Rückgängig, Hinweise zu Seitenzahl und Dateigröße, aus einer unabhängigen Prüfung.", "2026-12-13"),
        ("0.13.2", "Behebt einen Startfehler der Mac-App beim ersten Öffnen.", "2026-11-26"),
        ("0.13.1", "Jede Schrift auf deinem Mac, auch Helvetica und Avenir; Schriften und Stile direkt in den Seiteneinstellungen.", "2026-11-26"),

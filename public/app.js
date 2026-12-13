@@ -496,7 +496,9 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
   const slots = getSlots(target);
   const slot = slots[f.slot];
   const it = slot && S.poolMap.get(slot.key);
+  if (f.shape === 'circle') style.borderRadius = '50%'; else if (f.shape === 'round') style.borderRadius = `${f.radius * k}px`;
   const el = h('div', { class: `frame${it ? ' has' : ' img-empty'}${slot?.fit === 'contain' ? ' contain' : ''}${isSel(target, f.slot) ? ' sel' : ''}`, style });
+  if (f.border) el.append(h('div', { class: 'frame-border', style: { borderWidth: `${Math.max(1, f.border.w * k)}px`, borderColor: f.border.color, borderRadius: style.borderRadius || null } }));
   if (!slot) el.append('+');
   if (slot && !it) { el.classList.add('img-empty'); el.append('?'); }
   let img, pl;
@@ -821,6 +823,16 @@ function renderInspector() {
     const variants = nPhotos >= 2 && !own.spread ? autoVariants(e, own.owner, photoAspects) : [];
     const framesSvg = (frames, W) => `<svg viewBox="0 0 ${W} ${e.h}"><rect class="pg" width="${W}" height="${e.h}"/>${frames.map((f) => `<rect class="${f.kind === 'image' ? 'im' : 'tx'}" x="${f.x}" y="${f.y}" width="${f.w}" height="${f.kind === 'image' ? f.h : Math.min(f.h, e.h * 0.05)}"/>`).join('')}${W > e.w ? `<line x1="${e.w}" y1="0" x2="${e.w}" y2="${e.h}" stroke="#222" stroke-width="${e.w / 60}"/>` : ''}</svg>`;
     const groupLabel = (text) => h('div', { class: 'lay-group', style: { gridColumn: '1 / -1' } }, text);
+    // Favourite layouts (like Lightroom's favourites), kept per computer.
+    let favs = [];
+    try { favs = JSON.parse(localStorage.getItem('billerbook-fav-layouts') || '[]').filter((id) => LAYOUTS[id]); } catch {}
+    const toggleFav = (id) => {
+      const on = !favs.includes(id);
+      favs = on ? [...favs, id] : favs.filter((x) => x !== id);
+      try { localStorage.setItem('billerbook-fav-layouts', JSON.stringify(favs)); } catch {}
+      toast(t(on ? 'favAdded' : 'favRemoved'));
+      renderInspector();
+    };
     const layButton = (id, variant = null) => {
       const L0 = LAYOUTS[id];
       const isSp = L0.group === 'spread';
@@ -830,7 +842,7 @@ function renderInspector() {
       const active = p.layout === id && (variant == null || (p.variant || 0) === variant);
       const v = variant != null ? variants.find((x) => x.variant === variant) : null;
       const b = h('button', {
-        class: `lay${isSp && !spreadsOk ? ' far' : ''}`, title, 'aria-label': title, 'aria-pressed': active, disabled: target == null,
+        class: `lay${isSp && !spreadsOk ? ' far' : ''}${variant == null && favs.includes(id) ? ' fav' : ''}`, title: variant == null ? `${title}\n${t('favHint')}` : title, 'aria-label': title, 'aria-pressed': active, disabled: target == null,
         html: v ? framesSvg(v.frames, e.w) : layoutIcon(id, e, target ?? own.owner), style: isSp ? { gridColumn: 'span 2' } : null,
       });
       b.addEventListener('click', () => {
@@ -839,6 +851,7 @@ function renderInspector() {
         mutate((pr) => ops.setLayout(pr, e.id, target, id));
         if (target !== own.owner) S.page = target;
       });
+      if (variant == null) b.addEventListener('contextmenu', (ev) => { ev.preventDefault(); toggleFav(id); });
       return b;
     };
     // 1. What fits the photos on this page, best first (fewest cropped photos, most of the page used).
@@ -846,6 +859,10 @@ function renderInspector() {
     if (sug.length) {
       lays.append(groupLabel(t('laySuggest', { n: nPhotos })));
       for (const s of sug) lays.append(layButton(s.id, s.id === 'auto' ? s.variant : null));
+    }
+    if (favs.length) {
+      lays.append(groupLabel(t('favorites')));
+      for (const id of favs) lays.append(layButton(id));
     }
     // 2. Every arrangement of the auto grid for these photos (the space bar cycles through the same list).
     if (variants.length > 1) {
@@ -924,7 +941,8 @@ function renderInspector() {
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'image')) }, `+ ${t('imageFrame')}`) : null,
         p.layout === 'frei' ? h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.addFreeFrame(pr, e.id, own.owner, 'text')) }, `+ ${t('textFrame')}`) : null,
         p.layout === 'frei' && S.sel?.idx != null && S.sel.page === own.owner ? h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeFreeFrame(pr, e.id, own.owner, S.sel.idx)); S.sel = null; renderAll(); } }, t('removeFrame')) : null,
-        buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? h('button', { class: 'btn small', onclick: () => captions(own.owner) }, t('captionsFromMeta')) : null),
+        buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? h('button', { class: 'btn small', onclick: () => captions(own.owner) }, t('captionsFromMeta')) : null,
+        buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? sel([['caption', t('capCaption')], ['filename', t('capFilename')], ['date', t('capDate')]], S.capSource || 'caption', (v) => { S.capSource = v; }) : null),
       p.layout === 'frei' ? h('small', { class: 'muted' }, t('freeHint')) : null,
       h('div', { class: 'row' },
         h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.insertPages(pr, e.id, own.owner, 1)) }, `+ ${t('insertBefore')}`),
@@ -967,7 +985,7 @@ function renderInspector() {
 }
 async function captions(page) {
   if (S.pendingSave) await save();
-  const r = await api(`/api/project/${S.project.id}/op`, { body: { op: 'fillCaptions', args: { edition: ed().id, page } } });
+  const r = await api(`/api/project/${S.project.id}/op`, { body: { op: 'fillCaptions', args: { edition: ed().id, page, source: S.capSource || 'caption', lang: getLang() } } });
   S.hist.push(snapshot()); S.project = r.project; changed();
   toast(t('captionsFilled', { n: r.result.filled }));
 }
@@ -994,10 +1012,32 @@ function renderFrameSection(el) {
       String(s.aspect || ''), (v) => upd({ aspect: v ? Number(v) : undefined, zoom: 1, ox: 0, oy: 0 }))),
     p.layout === 'frei' && f ? freeFrameFields(e, pageOwner(e, page).owner, f) : null,
     toneRow(s, (tone, strength) => mutate((pr) => ops.setTone(pr, e.id, { page }, slot, tone, strength))),
+    cellFields(e, page, s, upd),
     h('div', { class: 'row' },
       h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.makeFullBleed(pr, e.id, page, slot)) }, t('fullBleed')),
       h('button', { class: 'btn small', onclick: () => upd({ zoom: 1, ox: 0, oy: 0 }) }, t('resetCrop')),
       h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeImage(pr, e.id, page, slot)); S.sel = null; renderInspector(); } }, t('remove')))));
+}
+// Cell settings like Lightroom's Cell panel: padding, shape and border of the photo.
+function cellFields(e, page, s, upd) {
+  const shape = s.shape || 'rect';
+  const bw = Number(s.border?.w) || 0;
+  const cell = { inset: s.inset ?? null, shape: s.shape ?? null, radius: s.radius ?? null, border: s.border ?? null };
+  return h('div', { class: 'cell-fields' },
+    h('div', { class: 'lay-group' }, t('cell')),
+    h('label', { class: 'field' }, h('span', {}, `${t('cellPadding')} ${(Number(s.inset) || 0).toFixed(1)} mm`),
+      h('input', { type: 'range', min: 0, max: 20, step: 0.5, value: Number(s.inset) || 0, onchange: (ev) => upd({ inset: Number(ev.target.value) || null }) })),
+    h('div', { class: 'seg' }, ...[['rect', t('shapeRect')], ['round', t('shapeRound')], ['circle', t('shapeCircle')]].map(([v, l]) =>
+      h('button', { 'aria-selected': shape === v, onclick: () => upd({ shape: v === 'rect' ? null : v, radius: v === 'round' ? (s.radius || 4) : null }) }, l))),
+    shape === 'round' ? h('label', { class: 'field' }, h('span', {}, `${t('cornerRadius')} ${Number(s.radius) || 4} mm`),
+      h('input', { type: 'range', min: 1, max: 40, step: 0.5, value: Number(s.radius) || 4, onchange: (ev) => upd({ radius: Number(ev.target.value) }) })) : null,
+    h('div', { class: 'row' },
+      h('label', { class: 'field grow' }, h('span', {}, `${t('photoBorder')} ${bw.toFixed(1)} mm`),
+        h('input', { type: 'range', min: 0, max: 6, step: 0.1, value: bw, onchange: (ev) => { const w = Number(ev.target.value); upd({ border: w > 0 ? { w, color: s.border?.color || '#ffffff' } : null }); } })),
+      h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test(s.border?.color || '') ? s.border.color : '#ffffff', title: t('borderColor'), onchange: (ev) => upd({ border: { w: bw || 0.5, color: ev.target.value } }) })),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn small', onclick: () => { mutate((pr) => ops.setCellStyle(pr, e.id, cell, { page })); toast(t('cellApplied')); } }, t('cellToPage')),
+      h('button', { class: 'btn small', onclick: () => { mutate((pr) => ops.setCellStyle(pr, e.id, cell)); toast(t('cellApplied')); } }, t('cellToBook'))));
 }
 function barcodeEl(e, cs, k) {
   const bc = e.coverDesign.barcode;
@@ -1066,6 +1106,7 @@ function renderTextSection(el) {
       h('button', { 'aria-selected': !!st.caps, onclick: () => set({ caps: !st.caps }) }, 'AA')),
     h('div', { class: 'grid2' },
       h('label', { class: 'field' }, h('span', {}, t('tracking')), h('input', { class: 'input num', type: 'number', step: 10, value: own('tracking') ? tx.tracking : '', placeholder: String(st.tracking), onchange: (ev) => set({ tracking: ev.target.value === '' ? null : Number(ev.target.value) }) })),
+      h('label', { class: 'field' }, h('span', {}, `${t('opacity')} %`), h('input', { class: 'input num', type: 'number', min: 5, max: 100, step: 5, value: own('opacity') ? Math.round(tx.opacity * 100) : '', placeholder: String(Math.round((st.opacity ?? 1) * 100)), onchange: (ev) => set({ opacity: ev.target.value === '' ? null : Math.max(0.05, Math.min(1, Number(ev.target.value) / 100)) }) })),
       h('label', { class: 'field' }, h('span', {}, t('leading')), h('input', { class: 'input num', type: 'number', step: 0.05, min: 0.8, value: own('leading') ? tx.leading : '', placeholder: String(st.leading), onchange: (ev) => set({ leading: ev.target.value === '' ? null : Number(ev.target.value) }) }))),
     h('div', { class: 'row between' }, h('span', { class: 'muted' }, t('textColor')),
       h('div', { class: 'row' }, h('input', { class: 'input', type: 'color', value: st.color || '#1a1a1a', style: { width: '60px' }, onchange: (ev) => set({ color: ev.target.value }) }),
@@ -1144,7 +1185,8 @@ function stylesModal() {
             h('label', { class: 'field' }, h('span', {}, `${t('size')} (pt)`), h('input', { class: 'input num', type: 'number', step: 0.5, value: st.size, onchange: (ev) => set({ size: Number(ev.target.value) }) }))),
           h('div', { class: 'grid2' },
             h('label', { class: 'field' }, h('span', {}, t('weight')), sel([[300, 'Light'], [400, 'Regular'], [500, 'Medium'], [700, 'Bold']], st.weight, (v) => set({ weight: Number(v) }))),
-            h('label', { class: 'field' }, h('span', {}, t('tracking')), h('input', { class: 'input num', type: 'number', step: 10, value: st.tracking, onchange: (ev) => set({ tracking: Number(ev.target.value) }) }))),
+            h('label', { class: 'field' }, h('span', {}, t('tracking')), h('input', { class: 'input num', type: 'number', step: 10, value: st.tracking, onchange: (ev) => set({ tracking: Number(ev.target.value) }) })),
+            h('label', { class: 'field' }, h('span', {}, `${t('opacity')} %`), h('input', { class: 'input num', type: 'number', min: 5, max: 100, step: 5, value: Math.round((st.opacity ?? 1) * 100), onchange: (ev) => set({ opacity: Math.max(0.05, Math.min(1, Number(ev.target.value) / 100)) }) }))),
           h('div', { class: 'row' },
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.italic, onchange: (ev) => set({ italic: ev.target.checked }) }), ' ', t('italic')),
             h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.caps, onchange: (ev) => set({ caps: ev.target.checked }) }), ' ', t('caps')),
@@ -1455,7 +1497,7 @@ function editionModal(existing) {
           h('label', { class: 'field' }, h('span', {}, t('icc')), sel(iccOpts, e.icc || '', (v) => { e.icc = v || null; })),
           num('ppi', t('resolution'), 10)),
         h('div', { class: 'grid2' },
-          h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
+          h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')], ['top-outer', t('pnTopOuter')], ['top-center', t('pnTopCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
           h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; })),
           h('label', { class: 'field' }, h('span', {}, t('quality')), sel([['standard', t('qStandard')], ['compact', t('qCompact')]], e.quality || 'standard', (v) => { e.quality = v; }))),
         h('div', { class: 'grid2' },

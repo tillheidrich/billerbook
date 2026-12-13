@@ -576,7 +576,22 @@ export function buildFrames(ed, ownerIndex, aspectOf = () => null) {
   const aspects = (p.slots || []).map((s) => (s?.key ? (s.aspect > 0 ? s.aspect : aspectOf(s.key)) : null));
   const frames = L.build(layoutCtx(ed, ownerIndex, aspects, spread));
   let k = 0, t = 0;
-  return frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
+  const out = frames.map((f) => (f.kind === 'image' ? { ...f, slot: k++ } : { ...f, text: t++ }));
+  for (const f of out) if (f.kind === 'image') applyCell(f, p.slots?.[f.slot]);
+  return out;
+}
+
+// Per-photo cell settings, like Lightroom's Cell panel: padding inside the cell (mm), a border
+// around the photo, and a rounded or round (oval) frame. Shared by editor, previews and PDF.
+export function applyCell(f, s) {
+  if (!s) return f;
+  const inset = Math.max(0, Math.min(Number(s.inset) || 0, f.w / 2 - 2, f.h / 2 - 2));
+  if (inset > 0) { f.x += inset; f.y += inset; f.w -= 2 * inset; f.h -= 2 * inset; f.inset = inset; }
+  if (s.shape === 'circle') f.shape = 'circle';
+  else if (s.shape === 'round') { f.shape = 'round'; f.radius = Math.max(0.5, Math.min(Number(s.radius) || 4, f.w / 2, f.h / 2)); }
+  const bw = Number(s.border?.w);
+  if (bw > 0) f.border = { w: Math.min(bw, 10, f.w / 4, f.h / 4), color: s.border.color || '#ffffff' };
+  return f;
 }
 
 export function slotCount(id, ed) {
@@ -705,9 +720,10 @@ export function pageNumberFor(ed, i) {
   if (own.spread) return null;
   if (p && (p.hideNumber || ['voll', 'zwei-randlos', 'halb-text', 'leer', 'atem', 'kapitel'].includes(p.layout))) return null;
   const side = i % 2 === 1 ? 'L' : 'R';
-  const y = ed.h - Math.max(6, (ed.safety || 5) + 1);
+  const top = mode.startsWith('top');
+  const y = top ? Math.max(9, (ed.safety || 5) + 4) : ed.h - Math.max(6, (ed.safety || 5) + 1);
   const m = Math.max(ed.margin ?? 12, (ed.safety || 5) + 2);
   const text = String(i + 1);
-  if (mode === 'center') return { text, x: ed.w / 2, y, align: 'center' };
+  if (mode === 'center' || mode === 'top-center') return { text, x: ed.w / 2, y, align: 'center' };
   return side === 'L' ? { text, x: m, y, align: 'left' } : { text, x: ed.w - m, y, align: 'right' };
 }
