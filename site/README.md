@@ -6,7 +6,7 @@ Live: https://billerbook.heidrich-digital.de (Coolify, Dockerfile in this folder
 ## Edit
 
 All copy lives in `build.py` (dict `T`, keys `en` and `de`). Styles in `assets/site.css`.
-Images in `assets/img/` are screenshots from the app's demo project (`docs/images`) and spreads rendered by the app.
+Images in `assets/img/` are screenshots from the app's demo project and spreads rendered by the app. `tour-*-{en,de}.webp` are the app screenshots under the hero, the same set as `docs/images` in the main README; redo them with each larger UI change (Playwright, test book Botanical Stories, badges hidden).
 
 ```bash
 CONTACT_EMAIL=you@example.org python3 build.py   # writes public/

@@ -400,6 +400,8 @@ img.bgthumb{width:48px;height:32px;object-fit:cover;border-radius:3px}
 /* 0.18: shapes, master items */
 .shape { position: absolute; transform-origin: 50% 50%; cursor: pointer; }
 .shape.ssel { cursor: move; outline: 1px dashed var(--safelight); z-index: 4; }
+.shape.msel, .text-frame.box.msel { outline: 2px solid var(--safelight); outline-offset: 1px; }
+.align-row { display: grid; gap: 6px; }
 .shape .shape-fill { position: absolute; inset: 0; box-sizing: border-box; }
 .shape .shape-line { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); }
 .shape.master, .text-frame.master { pointer-events: none; }

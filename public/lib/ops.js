@@ -3,7 +3,7 @@
 
 import { editionSpecFrom } from './providers.js';
 import { LAYOUTS, slotCount, isSpreadPage, buildFrames, pageOwner, coverFrames, alternativesFor, suggestLayouts } from './layouts.js';
-import { placement, spineOf } from './geometry.js';
+import { placement, spineOf, coverSpec } from './geometry.js';
 
 import { STYLE_KEYS, STYLE_PRESETS, ROLES } from './text.js';
 import { findTemplate } from './templates.js';
@@ -852,38 +852,81 @@ function freePage(project, edId, page) {
 }
 const pickFrames = (p, indices) => [...new Set(Array.isArray(indices) ? indices.filter(Number.isInteger) : [])].map((i) => p.frames[i]).filter(Boolean);
 
-// One frame aligns to the page margins, several to the box around them.
-export function alignFreeFrames(project, edId, page, indices, mode) {
-  const { ed, p } = freePage(project, edId, page);
-  if (!['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'].includes(mode)) throw Object.assign(new Error(`invalid mode ${mode}`), { status: 400 });
-  const fr = pickFrames(p, indices);
-  if (!fr.length) return { moved: 0 };
-  let box;
-  if (fr.length === 1) {
-    const W = p.spread ? 2 * ed.w : ed.w, m = ed.margin ?? 12;
-    box = { x: m / W, y: m / ed.h, w: 1 - (2 * m) / W, h: 1 - (2 * m) / ed.h };
-  } else {
-    const x = Math.min(...fr.map((f) => f.x)), y = Math.min(...fr.map((f) => f.y));
-    box = { x, y, w: Math.max(...fr.map((f) => f.x + f.w)) - x, h: Math.max(...fr.map((f) => f.y + f.h)) - y };
+// 0.18.1: align and distribute photos, text boxes and shapes like InDesign.
+// Items: a number or 'f<i>' = free photo frame, 'b<i>' = text box, 's<i>' = shape.
+// ref: auto (one item: margins, several: selection) | selection | margins | page | spread.
+// On a spread, margins and page mean the half the item sits on; on the cover, the panel (back, spine, front).
+export const ALIGN_MODES = ['left', 'hcenter', 'right', 'top', 'vcenter', 'bottom'];
+export const ALIGN_REFS = ['auto', 'selection', 'margins', 'page', 'spread'];
+function pickItems(h, items) {
+  const out = new Set();
+  for (const it of Array.isArray(items) ? items : []) {
+    const m = /^([fbs])(\d{1,4})$/.exec(Number.isInteger(it) ? `f${it}` : String(it));
+    if (!m) continue;
+    const arr = m[1] === 'f' ? (h.layout === 'frei' ? h.frames : null) : m[1] === 'b' ? h.boxes : h.shapes;
+    const o = arr?.[Number(m[2])];
+    if (o && Number.isFinite(o.x) && Number.isFinite(o.w)) out.add(o);
   }
-  for (const f of fr) {
+  return [...out];
+}
+function alignSpace(project, edId, target) {
+  const ed = getEdition(project, edId), h = holderOf(project, edId, target);
+  if (target?.cover) { const cs = coverSpec(ed); return { ed, h, W: cs.W, H: cs.H, cs }; }
+  return { ed, h, W: !target?.master && isSpreadPage(h) ? 2 * ed.w : ed.w, H: ed.h, cs: null };
+}
+function refBox(sp, list, ref) {
+  const { ed, W, H, cs } = sp;
+  if (ref === 'selection') {
+    const x = Math.min(...list.map((f) => f.x)), y = Math.min(...list.map((f) => f.y));
+    return () => ({ x, y, w: Math.max(...list.map((f) => f.x + f.w)) - x, h: Math.max(...list.map((f) => f.y + f.h)) - y });
+  }
+  const m = ref === 'margins' ? Number(ed.margin ?? 12) : 0;
+  return (o) => {
+    const cx = (o.x + o.w / 2) * W;
+    let px = 0, pw = W, py = 0, ph = H;
+    if (cs) {
+      py = cs.visible.y; ph = cs.visible.h; px = cs.visible.x; pw = cs.visible.w;
+      if (ref !== 'spread') { const pan = [cs.back, cs.spine, cs.front].find((q) => q && cx >= q.x && cx <= q.x + q.w) || cs.front; px = pan.x; pw = pan.w; }
+    } else if (W > ed.w + 1e-6 && ref !== 'spread') { px = cx < ed.w ? 0 : ed.w; pw = ed.w; }
+    px += m; py += m; pw = Math.max(1, pw - 2 * m); ph = Math.max(1, ph - 2 * m);
+    return { x: px / W, y: py / H, w: pw / W, h: ph / H };
+  };
+}
+export function alignItems(project, edId, target, items, mode, ref = 'auto') {
+  if (!ALIGN_MODES.includes(mode)) throw Object.assign(new Error(`invalid mode ${mode}`), { status: 400 });
+  if (!ALIGN_REFS.includes(ref || 'auto')) throw Object.assign(new Error(`invalid ref ${ref}`), { status: 400 });
+  const sp = alignSpace(project, edId, target);
+  const list = pickItems(sp.h, items);
+  if (!list.length) return { moved: 0 };
+  const r = !ref || ref === 'auto' ? (list.length === 1 ? 'margins' : 'selection') : ref;
+  const boxOf = refBox(sp, list, r);
+  for (const f of list) {
+    const box = boxOf(f);
     if (mode === 'left') f.x = box.x; else if (mode === 'right') f.x = box.x + box.w - f.w; else if (mode === 'hcenter') f.x = box.x + (box.w - f.w) / 2;
     else if (mode === 'top') f.y = box.y; else if (mode === 'bottom') f.y = box.y + box.h - f.h; else f.y = box.y + (box.h - f.h) / 2;
   }
-  return { moved: fr.length };
+  return { moved: list.length, ref: r };
 }
-
-// Equal gaps between three or more frames, first and last stay where they are.
-export function distributeFreeFrames(project, edId, page, indices, axis = 'h') {
-  const { p } = freePage(project, edId, page);
+// Equal gaps between three or more items, first and last stay where they are.
+export function distributeItems(project, edId, target, items, axis = 'h') {
+  const sp = alignSpace(project, edId, target);
   const [pos, size] = axis === 'v' ? ['y', 'h'] : ['x', 'w'];
-  const fr = pickFrames(p, indices).sort((a, b) => a[pos] - b[pos]);
+  const fr = pickItems(sp.h, items).sort((a, b) => a[pos] - b[pos]);
   if (fr.length < 3) return { moved: 0 };
   const start = fr[0][pos], end = fr[fr.length - 1][pos] + fr[fr.length - 1][size];
   const gap = (end - start - fr.reduce((s, f) => s + f[size], 0)) / (fr.length - 1);
   let at = start;
   for (const f of fr) { f[pos] = at; at += f[size] + gap; }
   return { moved: fr.length };
+}
+// Older API (free photo frames by index), kept for the MCP server and scripts.
+export function alignFreeFrames(project, edId, page, indices, mode, ref) {
+  freePage(project, edId, page);
+  return alignItems(project, edId, { page }, (Array.isArray(indices) ? indices : []).filter(Number.isInteger), mode, ref);
+}
+export function distributeFreeFrames(project, edId, page, indices, axis = 'h') {
+  freePage(project, edId, page);
+  return distributeItems(project, edId, { page }, (Array.isArray(indices) ? indices : []).filter(Number.isInteger), axis);
 }
 
 // Stacking order. Photos and texts are bound to their frames by order, so they move along.

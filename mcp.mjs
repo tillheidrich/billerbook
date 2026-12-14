@@ -512,9 +512,12 @@ server.tool('fill_captions', 'Fill caption text frames from photo metadata, like
   return text(await op(pid, 'fillCaptions', { edition: await editionId(pid, a.edition), page: a.page, source: a.source, replace: a.replace, lang: a.lang }));
 });
 
-server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames, align or distribute several frames, change the stacking order, mirror the page layout (mirror_layout works on any page).', {
+server.tool('edit_frames', 'Free layout editing on a page: convert to free frames, move/resize a frame (fractions 0–1 of the page or spread), add or remove frames, align or distribute photos, text boxes and shapes (also on the cover and master pages) to each other, the margins, the page or the spread, change the stacking order, mirror the page layout (mirror_layout works on any page).', {
   project: P, edition: E, page: PAGE, action: z.enum(['convert', 'update', 'add_image', 'add_text', 'remove', 'align', 'distribute', 'order', 'mirror_layout']),
-  indices: z.array(z.number()).optional().describe('frames for align/distribute'), mode: z.string().optional().describe('align: left|hcenter|right|top|vcenter|bottom (one frame aligns to the page margins); distribute: h|v; order: front|back|forward|backward'),
+  indices: z.array(z.number()).optional().describe('photo frames for align/distribute'), mode: z.string().optional().describe('align: left|hcenter|right|top|vcenter|bottom; distribute: h|v; order: front|back|forward|backward'),
+  items: z.array(z.string()).optional().describe('align/distribute any mix: "f<i>" photo frame (free layout), "b<i>" text box, "s<i>" shape. Works on pages, with cover or master also there'),
+  ref: z.enum(['auto', 'selection', 'margins', 'page', 'spread']).optional().describe('align to: auto (one item: margins, several: each other), selection, margins, page (on a spread: the half the item is on; cover: its panel), spread (whole spread or cover)'),
+  cover: z.boolean().optional().describe('align/distribute on the cover (items b/s)'), master: z.string().optional().describe('align/distribute on this master page (items b/s)'),
   index: z.number().optional(), x: z.number().optional(), y: z.number().optional(), w: z.number().optional(), h: z.number().optional(), angle: z.number().min(-360).max(360).optional().describe('update: turn the frame (degrees clockwise)'),
 }, async (a) => {
   const pid = await projectId(a.project);
@@ -523,8 +526,9 @@ server.tool('edit_frames', 'Free layout editing on a page: convert to free frame
   if (a.action === 'add_image' || a.action === 'add_text') return text(await op(pid, 'addFreeFrame', { edition: eid, page: a.page, kind: a.action === 'add_text' ? 'text' : 'image' }));
   if (a.action === 'remove') return text(await op(pid, 'removeFreeFrame', { edition: eid, page: a.page, index: a.index }));
   if (a.action === 'mirror_layout') return text(await op(pid, 'mirrorLayout', { edition: eid, page: a.page }));
-  if (a.action === 'align') return text(await op(pid, 'alignFreeFrames', { edition: eid, page: a.page, indices: a.indices ?? (a.index != null ? [a.index] : []), mode: a.mode }));
-  if (a.action === 'distribute') return text(await op(pid, 'distributeFreeFrames', { edition: eid, page: a.page, indices: a.indices || [], axis: a.mode === 'v' ? 'v' : 'h' }));
+  const items = a.items ?? (a.indices ?? (a.index != null ? [a.index] : [])).map((i) => `f${i}`);
+  if (a.action === 'align') return text(await op(pid, 'alignItems', { edition: eid, page: a.page, cover: a.cover, master: a.master, items, mode: a.mode, ref: a.ref }));
+  if (a.action === 'distribute') return text(await op(pid, 'distributeItems', { edition: eid, page: a.page, cover: a.cover, master: a.master, items, axis: a.mode === 'v' ? 'v' : 'h' }));
   if (a.action === 'order') return text(await op(pid, 'moveFreeFrame', { edition: eid, page: a.page, index: a.index, to: a.mode || 'front' }));
   const rect = {}; for (const k of ['x', 'y', 'w', 'h', 'angle']) if (a[k] != null) rect[k] = a[k];
   return text(await op(pid, 'updateFreeFrame', { edition: eid, page: a.page, index: a.index, rect }));

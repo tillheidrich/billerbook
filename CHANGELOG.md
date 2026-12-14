@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1 – 14 Dec 2026
+
+- **Align like InDesign:** photos, text boxes and shapes can be aligned and distributed, also mixed (Shift-click), on pages, the cover and master pages. "Align to" chooses the reference: Automatic (one item to the margins, several to each other), Selection, Margins, Page or Spread. On a spread, Margins and Page mean the half the item sits on, so a photo can be centred on the left or right page instead of on the gutter; on the cover, Page means the panel (back, spine, front).
+- MCP: `edit_frames` align/distribute takes `items` (`f<i>` photo, `b<i>` text box, `s<i>` shape), `ref`, `cover` and `master`.
+- Website and README: new screenshots of 0.18 (editor, overview, cover, book styles, second edition, master pages, export), right under the hero on the website.
+
 ## 0.18.0 – 13 Dec 2026
 
 - **Rotate photos (like Saal):** in a free layout every photo frame turns by any angle (slider, −90°, 0°, 90°). The photo turns with its frame in the editor, the previews, the PDF and IDML.

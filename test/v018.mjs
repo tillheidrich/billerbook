@@ -92,6 +92,43 @@ assert.equal(res.status, 200); assert.match(await res.text(), /<path d="M/);
 srv.close();
 ops.removeMaster(p, ed.id, mid);
 assert.equal(ed.master, undefined); assert.equal(buildFrames(ed, 2).filter((f) => f.master).length, 0);
+// 0.18.1: align photos, text boxes and shapes to selection, margins, page, spread.
+{
+  const { LAYOUTS, isSpreadPage } = await import('../public/lib/layouts.js');
+  const { coverSpec } = await import('../public/lib/geometry.js');
+  const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, `${m}: ${a} vs ${b}`);
+  const pg = 0; ops.setLayout(p, ed.id, pg, 'leer');
+  ops.addTextBox(p, ed.id, { page: pg }, { x: 0.1, y: 0.1, w: 0.2, h: 0.1, value: 'A' });
+  ops.addShape(p, ed.id, { page: pg }, { type: 'rect', x: 0.5, y: 0.6, w: 0.3, h: 0.2 });
+  const bi = ed.pages[pg].boxes.length - 1, si = ed.pages[pg].shapes.length - 1;
+  const B = ed.pages[pg].boxes[bi], S0 = ed.pages[pg].shapes[si];
+  ops.alignItems(p, ed.id, { page: pg }, [`b${bi}`, `s${si}`], 'left', 'auto');
+  near(B.x, S0.x, 'mixed selection left'); near(B.x, 0.1, 'selection keeps the leftmost');
+  ops.alignItems(p, ed.id, { page: pg }, [`s${si}`], 'hcenter', 'page'); near(S0.x + S0.w / 2, 0.5, 'centred on page');
+  const m = ed.margin ?? 12;
+  ops.alignItems(p, ed.id, { page: pg }, [`b${bi}`], 'right', 'margins'); near(B.x + B.w, 1 - m / ed.w, 'right margin');
+  ops.alignItems(p, ed.id, { page: pg }, [`b${bi}`], 'bottom'); near(B.y + B.h, 1 - m / ed.h, 'auto: one item to margins');
+  assert.throws(() => ops.alignItems(p, ed.id, { page: pg }, [`b${bi}`], 'left', 'galaxy'));
+  // spread: page = the half the item sits on, spread = whole width
+  const spl = Object.keys(LAYOUTS).find((k) => LAYOUTS[k].spread || LAYOUTS[k].group === 'spread');
+  if (spl) {
+    ops.setLayout(p, ed.id, 1, spl);
+    const sp = ed.pages[1];
+    if (isSpreadPage(sp)) {
+      ops.addShape(p, ed.id, { page: 1 }, { type: 'rect', x: 0.6, y: 0.1, w: 0.1, h: 0.1 });
+      const sh = sp.shapes[sp.shapes.length - 1], k = sp.shapes.length - 1;
+      ops.alignItems(p, ed.id, { page: 1 }, [`s${k}`], 'hcenter', 'page'); near(sh.x + sh.w / 2, 0.75, 'centred on the right half');
+      ops.alignItems(p, ed.id, { page: 1 }, [`s${k}`], 'hcenter', 'spread'); near(sh.x + sh.w / 2, 0.5, 'centred on the spread');
+    }
+  }
+  // cover: page = the panel, front by default
+  ops.addShape(p, ed.id, { cover: true }, { type: 'rect', x: 0.8, y: 0.3, w: 0.05, h: 0.1 });
+  const cs = coverSpec(ed), cv = ed.coverDesign.shapes, ci = cv.length - 1;
+  ops.alignItems(p, ed.id, { cover: true }, [`s${ci}`], 'hcenter', 'page');
+  near((cv[ci].x + cv[ci].w / 2) * cs.W, cs.front.x + cs.front.w / 2, 'centred on the front panel');
+  // master
+  ops.alignItems(p, ed.id, { master: ops.addMaster(p, ed.id, 'Align') }, ['b0'], 'left');
+}
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log('ok 0.18: shapes behind/in front of photos (preview, PDF, IDML), turned photos, master pages with {page}, mirroring, none, validation, API');
+console.log('ok 0.18: align to selection/margins/page/spread/cover panel, shapes behind/in front of photos (preview, PDF, IDML), turned photos, master pages with {page}, mirroring, none, validation, API');
 process.exit(0);

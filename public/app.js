@@ -487,7 +487,13 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     });
     edit.textContent = tx.value || '';
     const el = h('div', { class: `text-frame${role === 'spine' ? ' spine' : ''}${S.textSel && S.textSel.kind === target.kind && S.textSel.page === target.page && S.textSel.index === ix && !!S.textSel.box === isBox ? ' tsel' : ''}${isBox ? ' box' : ''}`, style }, edit);
-    if (isBox) { el.dataset.box = String(ix); if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; }
+    if (isBox) {
+      el.dataset.box = String(ix); if (f.angle) el.style.transform = `rotate(${f.angle}deg)`;
+      if (target.kind === 'page') {
+        if (inMsel(target.page, `b${ix}`)) el.classList.add('msel');
+        el.addEventListener('pointerdown', (ev) => { if (ev.shiftKey && ev.button === 0) { ev.preventDefault(); ev.stopPropagation(); toggleMsel(target.page, `b${ix}`); } }, true);
+      }
+    }
     else { if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; if (target.kind === 'page') el.dataset.fi = String(f.idx); }
     if (tx.value?.trim() && S.project.version != null) {
       const q = target.kind === 'cover' ? 'cover=1' : target.kind === 'master' ? `master=${target.master}` : `page=${target.page}`;
@@ -1002,7 +1008,7 @@ function renderInspector() {
         buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? h('button', { class: 'btn small', onclick: () => captions(own.owner) }, t('captionsFromMeta')) : null,
         buildFrames(e, own.owner, aspectOf).some((f) => f.kind === 'text') ? sel([['caption', t('capCaption')], ['filename', t('capFilename')], ['date', t('capDate')]], S.capSource || 'caption', (v) => { S.capSource = v; }) : null),
       p.layout === 'frei' ? h('small', { class: 'muted' }, t('freeHint')) : null,
-      p.layout === 'frei' ? arrangeFields(e, own.owner) : null,
+      p.layout === 'frei' || S.msel?.page === own.owner ? arrangeFields(e, own.owner) : null,
       h('div', { class: 'row' },
         h('button', { class: 'btn small', onclick: () => mutate((pr) => ops.insertPages(pr, e.id, own.owner, 1)) }, `+ ${t('insertBefore')}`),
         h('button', { class: 'btn small', onclick: () => { mutate((pr) => ops.insertPages(pr, e.id, own.owner + (own.spread ? 2 : 1), 1)); } }, `+ ${t('insertAfter')}`),
@@ -2069,11 +2075,28 @@ boot().catch((e) => { document.body.innerHTML = `<pre style="padding:20px;color:
 function inMsel(page, idx) { return S.msel?.page === page && S.msel.set.includes(idx); }
 function toggleMsel(page, idx) {
   // The first Shift-click keeps the frame selected so far and adds the clicked one; later ones toggle.
-  if (S.msel?.page !== page) S.msel = { page, set: S.sel?.kind === 'page' && S.sel.page === page && S.sel.idx != null && S.sel.idx !== idx ? [S.sel.idx] : [] };
+  if (S.msel?.page !== page) {
+    const seed = S.sel?.kind === 'page' && S.sel.page === page && S.sel.idx != null ? S.sel.idx
+      : S.shapeSel?.kind === 'page' && S.shapeSel.page === page ? `s${S.shapeSel.index}`
+      : S.textSel?.box && S.textSel.kind === 'page' && S.textSel.page === page ? `b${S.textSel.index}` : null;
+    S.msel = { page, set: seed != null && seed !== idx ? [seed] : [] };
+  }
   const cur = new Set(S.msel.set);
   if (cur.has(idx)) cur.delete(idx); else cur.add(idx);
-  S.msel = { page, set: [...cur] }; S.page = page;
+  S.msel = { page, set: [...cur] }; S.page = page; S.shapeSel = null; S.textSel = null; S.sel = null;
   renderStage(); renderInspector();
+}
+// Align row for any target: page, cover or master; items as in ops.alignItems.
+function alignRow(opsTarget, items, cover) {
+  const e = ed();
+  const run = (op, ...args) => mutate((pr) => ops[op](pr, e.id, opsTarget, ...args));
+  const b = (sym, key, fn, off) => h('button', { class: 'btn small icon', title: t(key), 'aria-label': t(key), disabled: off ? true : null, onclick: fn }, sym);
+  const al = [['left', '⇤', 'alLeft'], ['hcenter', '↔', 'alHCenter'], ['right', '⇥', 'alRight'], ['top', '⤒', 'alTop'], ['vcenter', '↕', 'alVCenter'], ['bottom', '⤓', 'alBottom']];
+  const refs = [['auto', t('refAuto')], ['selection', t('refSelection')], ['margins', t('refMargins')], ['page', t('refPage')], ['spread', cover ? t('refCoverAll') : t('refSpread')]];
+  return h('div', { class: 'align-row' },
+    h('label', { class: 'field' }, h('span', {}, t('alignTo')), sel(refs, S.alignRef || 'auto', (v) => { S.alignRef = v; })),
+    h('div', { class: 'row' }, ...al.map(([m, s, k]) => b(s, k, () => run('alignItems', items, m, S.alignRef || 'auto'), !items.length)),
+      b('⇄', 'distH', () => run('distributeItems', items, 'h'), items.length < 3), b('⇅', 'distV', () => run('distributeItems', items, 'v'), items.length < 3)));
 }
 function arrangeFields(e, owner) {
   const chosen = S.msel?.page === owner ? S.msel.set : (S.sel?.kind === 'page' && S.sel.page === owner && S.sel.idx != null ? [S.sel.idx] : []);
@@ -2086,15 +2109,14 @@ function arrangeFields(e, owner) {
   };
   const g = e.layoutGrid || {};
   const setGrid = (patch) => { const n = { cols: g.cols || 1, rows: g.rows || 1, ...patch }; mutate((pr) => ops.updateEdition(pr, e.id, { layoutGrid: n.cols > 1 || n.rows > 1 ? n : null })); };
-  const al = [['left', '⇤', 'alLeft'], ['hcenter', '↔', 'alHCenter'], ['right', '⇥', 'alRight'], ['top', '⤒', 'alTop'], ['vcenter', '↕', 'alVCenter'], ['bottom', '⤓', 'alBottom']];
+  const free = e.pages[owner]?.layout === 'frei', one = chosen.length === 1 && Number.isInteger(chosen[0]);
   return h('div', { class: 'arrange' },
     h('div', { class: 'lay-group' }, t('arrange'), chosen.length > 1 ? ` · ${chosen.length}` : ''),
-    h('div', { class: 'row' }, ...al.map(([m, s, k]) => b(s, k, () => run('alignFreeFrames', chosen, m), !chosen.length)),
-      b('⇄', 'distH', () => run('distributeFreeFrames', chosen, 'h'), chosen.length < 3), b('⇅', 'distV', () => run('distributeFreeFrames', chosen, 'v'), chosen.length < 3)),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn small', disabled: chosen.length === 1 ? null : true, onclick: () => order('front') }, t('toFront')),
-      h('button', { class: 'btn small', disabled: chosen.length === 1 ? null : true, onclick: () => order('back') }, t('toBack'))),
-    h('div', { class: 'grid2' },
+    alignRow({ page: owner }, chosen),
+    free ? h('div', { class: 'row' },
+      h('button', { class: 'btn small', disabled: one ? null : true, onclick: () => order('front') }, t('toFront')),
+      h('button', { class: 'btn small', disabled: one ? null : true, onclick: () => order('back') }, t('toBack'))) : null,
+    !free ? null : h('div', { class: 'grid2' },
       h('label', { class: 'field' }, h('span', {}, `${t('grid')}: ${t('gridCols')}`), sel([['1', t('gridOff')], ...[2, 3, 4, 6, 12].map((n) => [String(n), String(n)])], String(g.cols || 1), (v) => setGrid({ cols: Number(v) }))),
       h('label', { class: 'field' }, h('span', {}, t('gridRows')), sel([['1', t('gridOff')], ...[2, 3, 4, 6].map((n) => [String(n), String(n)])], String(g.rows || 1), (v) => setGrid({ rows: Number(v) })))),
     h('small', { class: 'muted' }, t('multiHint')));
@@ -2244,6 +2266,7 @@ function boxFields(e, target, index, b) {
     h('label', { class: 'field' }, h('span', {}, `${t('rotate')} ${a}°`), h('input', { type: 'range', min: -180, max: 180, step: 1, value: a, onchange: (ev) => upd({ angle: Number(ev.target.value) }) })),
     h('div', { class: 'row' }, ...[-90, 0, 90].map((v) => h('button', { class: 'btn small', 'aria-pressed': a === v, onclick: () => upd({ angle: v }) }, `${v}°`)),
       h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeTextBox(pr, e.id, target, index)); S.textSel = null; renderAll(); } }, t('removeTextBox'))),
+    alignRow(target, [`b${index}`], !!target.cover),
     h('small', { class: 'muted' }, t('textBoxHint')));
 }
 
@@ -2265,11 +2288,12 @@ function shapeEl(f, target, k) {
   const inner = line
     ? h('div', { class: 'shape-line', style: { borderTop: `${Math.max(1, (f.sw > 0 ? f.sw : 0.5) * k)}px solid ${f.stroke || f.fill || '#000000'}` } })
     : h('div', { class: 'shape-fill', style: { background: f.fill || 'transparent', border: f.stroke && sw ? `${sw}px solid ${f.stroke}` : 'none', borderRadius: f.type === 'ellipse' ? '50%' : '0' } });
-  const el = h('div', { class: `shape${sel ? ' ssel' : ''}${f.master ? ' master' : ''}`, style }, inner);
+  const el = h('div', { class: `shape${sel ? ' ssel' : ''}${f.master ? ' master' : ''}${!f.master && target.kind === 'page' && inMsel(target.page, `s${f.shape}`) ? ' msel' : ''}`, style }, inner);
   if (f.master) return el;
   el.addEventListener('pointerdown', (ev) => {
     if (ev.button !== 0) return;
     ev.stopPropagation();
+    if (ev.shiftKey && target.kind === 'page') { ev.preventDefault(); return toggleMsel(target.page, `s${f.shape}`); }
     if (!sel) { S.shapeSel = { kind: target.kind, page: target.page, master: target.master, index: f.shape }; S.sel = null; S.textSel = null; el.classList.add('ssel'); renderInspector(); }
     startBoxMove(ev, el, target, f.shape, k, 'shapes');
   });
@@ -2294,6 +2318,7 @@ function renderShapeSection(el) {
     h('label', { class: 'field' }, h('span', {}, `${t('opacity')} ${Math.round((s.opacity ?? 1) * 100)} %`), h('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: s.opacity ?? 1, onchange: (ev) => upd({ opacity: Number(ev.target.value) }) })),
     h('label', { class: 'field' }, h('span', {}, `${t('rotate')} ${a}°`), h('input', { type: 'range', min: -180, max: 180, step: 1, value: a, onchange: (ev) => upd({ angle: Number(ev.target.value) }) })),
     h('div', { class: 'seg' }, h('button', { 'aria-selected': !s.front, onclick: () => upd({ front: false }) }, t('behindPhotos')), h('button', { 'aria-selected': !!s.front, onclick: () => upd({ front: true }) }, t('inFront'))),
+    alignRow(layerTarget(target), [`s${ss.index}`], target.kind === 'cover'),
     h('div', { class: 'row' }, h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeShape(pr, e.id, layerTarget(target), ss.index)); S.shapeSel = null; renderAll(); } }, t('removeShape'))),
     h('small', { class: 'muted' }, t('shapeHint'))));
 }

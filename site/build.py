@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "0.18.0"
+VERSION = "0.18.1"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -37,7 +37,7 @@ T = {
    ("w7", "Your print shop, its rules", "208 formats from Blurb, Amazon KDP, Lulu, IngramSpark, Mixam, Saal Digital, CEWE, WhiteWall, PrestoPhoto and WIRmachenDRUCK, plus standard photo book, book and magazine sizes and a special size for every binding. The spine width follows from page count and paper, using the printer's own formula or table. Hand your assistant the print shop's data sheet PDF and it sets up trim, bleed, cover and page rules from it. Magazines come with saddle stitching and a separate four-page cover if the printer wants one.", "app-printsettings.webp", None),
    ("w6", "In the book, and visible in Lightroom", "Billerbook reads your Lightroom Classic catalog and never writes to it, and lays out in the order of your collection, custom order included. The optional plug-in exports the print files with your edits, keeps a collection per edition in Lightroom and one with the photos still missing. Books from the Book module import with their pages, and the 240-page limit is gone: that one comes from Blurb, not from your book.", "app-overview-012.webp", None),
    ("w6", "Fifteen book styles", "From a quiet monograph to loud backstage: Reportage in black and white on dark paper, Chronicle with place and date under every photo, Cinematic with lots of full bleed, Street, and the classic lab look. Apply one to a finished book and it takes the style while your own pages stay. Preview with your own photos first.", "app-templates-0131.webp", None),
-   ("w6", "Everything the Book module does", "Duplicate pages, copy a layout to the next page or to every page with the same number of photos, save your own layouts and mark favourites, pad a photo inside its cell, give it a border or a rounded or round frame, set a background photo with opacity, text opacity, page numbers top or bottom, photo text from caption, file name or date. Mirror a layout with one click, align and distribute free frames, snap them to a column grid, start page numbers on any page. Zoom in like in InDesign and put free text boxes anywhere, on photos and the cover, rotated if you like. Turn photos, draw lines and colour areas, and set up master pages with a running head and the page number.", "app-pagetools-016.webp", None),
+   ("w6", "Everything the Book module does", "Duplicate pages, copy a layout to the next page or to every page with the same number of photos, save your own layouts and mark favourites, pad a photo inside its cell, give it a border or a rounded or round frame, set a background photo with opacity, text opacity, page numbers top or bottom, photo text from caption, file name or date. Mirror a layout with one click, align and distribute photos, text boxes and shapes to the selection, margins, page or spread, snap them to a column grid, start page numbers on any page. Zoom in like in InDesign and put free text boxes anywhere, on photos and the cover, rotated if you like. Turn photos, draw lines and colour areas, and set up master pages with a running head and the page number.", "app-pagetools-016.webp", None),
    ("w6", "Cover with a real spine", "The cover is sized from page count and paper, including spine width, turn-in and hinge. Billerbook sets the title and spine text, and you can change both. Preflight warns about low resolution, the glue zone, page limits and an estimated spine before you pay.", "app-cover-012.webp", None),
   ],
   klabels=["Cropping", "Keyboard", "AI assistants", "Print shops", "Lightroom Classic", "Styles", "Pages", "Cover"],
@@ -123,7 +123,7 @@ T = {
    ("w7", "Deine Druckerei, ihre Regeln", "208 Formate von WIRmachenDRUCK, Saal Digital, CEWE, WhiteWall, Blurb, Amazon KDP, Lulu, IngramSpark, Mixam und PrestoPhoto, dazu gängige Fotobuch-, Buch- und Magazinformate und ein Sonderformat für jede Bindung. Die Rückenbreite folgt aus Seitenzahl und Papier, nach Formel oder Tabelle der Druckerei. Gib deinem Assistenten das Datenblatt der Druckerei als PDF, dann richtet er Endformat, Beschnitt, Umschlag und Seitenregeln danach ein. Magazine gibt es mit Rückendrahtheftung und auf Wunsch mit separatem vierseitigem Umschlag.", "app-printsettings.webp", None),
    ("w6", "Im Buch, und in Lightroom sichtbar", "Billerbook liest deinen Lightroom-Classic-Katalog, schreibt nie hinein und gestaltet in der Reihenfolge deiner Sammlung, auch einer eigenen. Das Plug-in exportiert die Druckdateien mit deinen Entwicklungen, legt eine Sammlung je Edition an und eine mit den Fotos, die noch fehlen. Bücher aus dem Buch-Modul kommen samt Seiten mit, und die 240-Seiten-Grenze fällt weg: Die kommt von Blurb, nicht von deinem Buch.", "app-overview-012.webp", None),
    ("w6", "Fünfzehn Buchstile", "Von der ruhigen Monografie bis Backstage: Reportage in Schwarzweiß auf dunklem Papier, Zeitdokument mit Ort und Datum unter jedem Foto, Kinematisch mit viel Randlosem, Straße und der klassische Fotobuch-Look. Auf ein fertiges Buch angewendet übernimmt es den Stil, deine eigenen Seiten bleiben. Vorher mit deinen Fotos ansehen.", "app-templates-0131.webp", None),
-   ("w6", "Alles, was das Buch-Modul kann", "Seiten duplizieren, ein Layout auf die nächste Seite oder alle Seiten mit gleich vielen Fotos übertragen, eigene Layouts speichern und als Favorit markieren, Füllung in der Zelle, Fotorand, abgerundete oder runde Rahmen, Hintergrundfoto mit Deckkraft, Text-Deckkraft, Seitenzahlen oben oder unten, Fototext aus Bildunterschrift, Dateiname oder Datum. Layout mit einem Klick spiegeln, freie Rahmen ausrichten, verteilen und an einem Spaltenraster einrasten, Seitenzahlen ab jeder Seite beginnen. Zoomen wie in InDesign und freie Textfelder überall platzieren, auf Fotos und dem Umschlag, auf Wunsch gedreht. Fotos drehen, Linien und Farbflächen zeichnen und Musterseiten mit Kolumnentitel und Seitenzahl anlegen.", "app-pagetools-016.webp", None),
+   ("w6", "Alles, was das Buch-Modul kann", "Seiten duplizieren, ein Layout auf die nächste Seite oder alle Seiten mit gleich vielen Fotos übertragen, eigene Layouts speichern und als Favorit markieren, Füllung in der Zelle, Fotorand, abgerundete oder runde Rahmen, Hintergrundfoto mit Deckkraft, Text-Deckkraft, Seitenzahlen oben oder unten, Fototext aus Bildunterschrift, Dateiname oder Datum. Layout mit einem Klick spiegeln, Fotos, Textfelder und Formen an Auswahl, Rändern, Seite oder Doppelseite ausrichten, verteilen und an einem Spaltenraster einrasten, Seitenzahlen ab jeder Seite beginnen. Zoomen wie in InDesign und freie Textfelder überall platzieren, auf Fotos und dem Umschlag, auf Wunsch gedreht. Fotos drehen, Linien und Farbflächen zeichnen und Musterseiten mit Kolumnentitel und Seitenzahl anlegen.", "app-pagetools-016.webp", None),
    ("w6", "Umschlag mit echtem Buchrücken", "Der Umschlag wird aus Seitenzahl und Papier berechnet, mit Rückenbreite, Einschlag und Falz. Billerbook setzt Titel und Rückentext, du kannst beides ändern. Die Prüfung meldet zu geringe Auflösung, die Klebezone, Seitengrenzen und einen geschätzten Rücken, bevor du bezahlst.", "app-cover-012.webp", None),
   ],
   klabels=["Zuschnitt", "Tastatur", "KI-Assistenten", "Druckereien", "Lightroom Classic", "Stile", "Seiten", "Umschlag"],
@@ -223,7 +223,7 @@ def app_ld(t, url):
         "applicationCategory": "DesignApplication", "applicationSubCategory": "Photo book layout",
         "description": t['desc'], "inLanguage": ["en", "de"], "license": "https://www.gnu.org/licenses/agpl-3.0.html",
         "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
-        "image": BASE + "assets/img/og.jpg", "screenshot": [BASE + "assets/img/app-editor-016.webp", BASE + "assets/img/app-printsettings.webp"],
+        "image": BASE + "assets/img/og.jpg", "screenshot": [BASE + "assets/img/tour-editor-en.webp", BASE + "assets/img/tour-overview-en.webp", BASE + "assets/img/tour-cover-en.webp", BASE + "assets/img/app-printsettings.webp"],
         "author": {"@type": "Person", "name": "Till Heidrich", "url": "https://tillheidrich.de"},
         "codeRepository": REPO,
         "featureList": [c[1] for c in t['cards']],
@@ -391,7 +391,8 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("0.18.0", "Rotate photos, lines and colour areas, master pages with running head and page number, move several frames at once.", "2026-12-13"),
+  log=[("0.18.1", "Align photos, text boxes and shapes to the selection, margins, page or spread, like in InDesign.", "2026-12-14"),
+       ("0.18.0", "Rotate photos, lines and colour areas, master pages with running head and page number, move several frames at once.", "2026-12-13"),
        ("0.17.0", "Zoom like InDesign, free text boxes on pages and the cover: on photos, rotated, kept on layout changes.", "2026-12-13"),
        ("0.16.3", "MCP server covers everything the app does: project housekeeping, drop photos with fitting layout, free or background.", "2026-12-13"),
        ("0.16.2", "Independent security review passed; hardening of package and web import.", "2026-12-13"),
@@ -511,7 +512,8 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("0.18.0", "Fotos drehen, Linien und Farbflächen, Musterseiten mit Kolumnentitel und Seitenzahl, mehrere Rahmen zugleich verschieben.", "2026-12-13"),
+  log=[("0.18.1", "Fotos, Textfelder und Formen an Auswahl, Rändern, Seite oder Doppelseite ausrichten, wie in InDesign.", "2026-12-14"),
+       ("0.18.0", "Fotos drehen, Linien und Farbflächen, Musterseiten mit Kolumnentitel und Seitenzahl, mehrere Rahmen zugleich verschieben.", "2026-12-13"),
        ("0.17.0", "Zoom wie in InDesign, freie Textfelder auf Seiten und Umschlag: auf Fotos, gedreht, bleiben bei Layoutwechseln.", "2026-12-13"),
        ("0.16.3", "MCP-Server deckt alles ab, was die App kann: Projektverwaltung, Fotos mit passendem Layout, frei oder als Hintergrund platzieren.", "2026-12-13"),
        ("0.16.2", "Unabhängige Sicherheitsprüfung bestanden; Paket- und Web-Import gehärtet.", "2026-12-13"),
@@ -663,6 +665,29 @@ def head2(t, title, desc, page, root, ld=None, og="og.jpg"):
 </head>
 <body>"""
 
+TOUR = [("editor", "The editor: pages 2–3 of Botanical Stories, with the running head from the master page", "Der Editor: Seiten 2–3 von Botanical Stories, mit dem Kolumnentitel aus der Musterseite"),
+        ("overview", "Every spread at a glance", "Alle Doppelseiten auf einen Blick"),
+        ("cover", "Cover with spine and turn-in, sized from page count and paper", "Umschlag mit Buchrücken und Einschlag, aus Seitenzahl und Papier berechnet"),
+        ("templates", "Fifteen book styles, previewed with your own photos", "Fünfzehn Buchstile, in der Vorschau mit den eigenen Fotos"),
+        ("edition", "A second edition from the same photos, here a grid book", "Eine zweite Ausgabe aus denselben Fotos, hier ein Rasterbuch"),
+        ("masters", "Master pages with running head, lines and page number", "Musterseiten mit Kolumnentitel, Linien und Seitenzahl"),
+        ("export", "Export for the print shop, as images, as an e-book or for InDesign", "Export für die Druckerei, als Bilder, als E-Book oder für InDesign")]
+
+def tour_html(root, en):
+    L = "en" if en else "de"
+    def fig(key, cap, big=False):
+        full = f"{root}assets/img/tour-{key}-{L}.webp"
+        sizes = "(max-width: 900px) 100vw, 1200px" if big else "(max-width: 560px) 100vw, (max-width: 900px) 50vw, 420px"
+        return (f'<figure class="ovfig{" tour-hero" if big else ""}"><a href="{full}" aria-label="{esc(cap)}">'
+                f'<img src="{root}assets/img/tour-{key}-{L}-800.webp" srcset="{root}assets/img/tour-{key}-{L}-800.webp 800w, {full} 2000w" sizes="{sizes}" '
+                f'width="2000" height="1250" alt="{esc(cap)}"{"" if big else " loading=" + chr(34) + "lazy" + chr(34)}></a><figcaption>{esc(cap)}</figcaption></figure>')
+    caps = [(k, e if en else d) for k, e, d in TOUR]
+    head = sh("The app", "as it looks on your Mac", id_="th") if en else sh("Die App", "so sieht sie auf dem Mac aus", id_="th")
+    lead = (f"Real screenshots of Billerbook {VERSION} with the sample book Botanical Stories. Click a picture to see it full size."
+            if en else f"Echte Screenshots von Billerbook {VERSION} mit dem Beispielbuch Botanical Stories. Ein Klick zeigt das Bild in voller Größe.")
+    return (f'<section class="tour" id="app" data-section="tour" aria-labelledby="th">{head}<p class="lead">{esc(lead)}</p>'
+            + fig(*caps[0], big=True) + '<div class="tour-grid">' + "".join(fig(k, c) for k, c in caps[1:]) + "</div></section>\n\n")
+
 def sh(a, b, cls="", tag="h2", id_=""):
     return f'<{tag} class="sh {cls}"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>{esc(a)}<span>{esc(b)}</span></{tag}>'
 
@@ -740,7 +765,7 @@ def home(t):
  </div>
 </section>
 
-<section class="specs" data-section="exports" aria-label="{esc(k['specs_lead'])}">
+{tour_html(root, en)}<section class="specs" data-section="exports" aria-label="{esc(k['specs_lead'])}">
  <div>{esc(k['specs_lead'])}</div>{specs}
 </section>
 
