@@ -1,0 +1,41 @@
+// Inside of a softcover: second page of the cover file, U2 and U3 of a separate cover, never on a hardcover.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import * as ops from '../public/lib/ops.js';
+import { coverFrames, insideOf, insideUsed, insideAllowed } from '../public/lib/layouts.js';
+import { exportCover } from '../lib/pdf.mjs';
+import { renderCover } from '../lib/preview.mjs';
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-inside-'));
+const pr = ops.newProject('T');
+const sc = ops.addEdition(pr, { provider: 'wmd', format: 'sc-a4-hoch' });
+const hc = ops.addEdition(pr, { provider: 'wmd', format: 'hc-a4-quer' });
+for (const e of [sc, hc]) ops.insertPages(pr, e.id, 0, 48, 'leer');
+assert.equal(insideAllowed(sc), true); assert.equal(insideAllowed(hc), false);
+assert.equal(insideUsed(sc), false);
+const run = async (ed, n) => { const file = path.join(dir, `${n}.pdf`); const r = await exportCover({ ed, pool: new Map(), file, project: pr, title: n }); const b = fs.readFileSync(file, 'latin1'); return { ...r, n: (b.match(/\/Type\s*\/Page\b/g) || []).length }; };
+assert.equal((await run(sc, 'empty')).n, 1, 'nothing inside: one page as before');
+
+const i = ops.addTextBox(pr, sc.id, { inside: true }, { x: 0.05, y: 0.4, w: 0.4, h: 0.1, value: 'Dieses Buch', role: 'body' });
+ops.setTextProps(pr, sc.id, { inside: true }, i, { align: 'center', size: 10.5 });
+ops.addShape(pr, sc.id, { inside: true }, { type: 'line', x: 0.1, y: 0.6, w: 0.2, h: 0.01 });
+ops.updateTextBox(pr, sc.id, { inside: true }, i, { y: 0.42 });
+assert.equal(sc.coverInside.boxes[0].y, 0.42);
+assert.equal(sc.coverInside.boxes[0].align, 'center');
+assert.equal(sc.coverDesign.boxes?.length || 0, 0, 'the outside is untouched');
+assert.equal(insideUsed(sc), true);
+assert.equal(coverFrames(insideOf(sc)).frames.length, 2);
+const two = await run(sc, 'two');
+assert.equal(two.n, 2); assert.equal(two.pages, 2); assert.match(two.size, /^2 × /);
+const copy = ops.addEdition(pr, { name: 'copy', provider: 'wmd', format: 'sc-a4-hoch', copyFrom: sc.id });
+assert.equal(copy.coverInside.boxes.length, 1, 'copied with the edition');
+copy.cover.mode = 'pages';
+assert.equal((await run(copy, 'four')).n, 4);
+hc.coverInside = structuredClone(sc.coverInside);
+assert.equal((await run(hc, 'hard')).n, 1, 'hardcover: outside only');
+const a = await renderCover(pr, sc, new Map(), 900, { inside: true }), b = await renderCover(pr, sc, new Map(), 900);
+assert.ok(a.length > 1000 && !a.equals(b), 'the preview shows the inside');
+fs.rmSync(dir, { recursive: true, force: true });
+console.log('cover inside ok');

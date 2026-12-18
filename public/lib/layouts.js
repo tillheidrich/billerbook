@@ -25,6 +25,24 @@ function fit(aspect, b, scale = 1) {
   if (h > b.h * scale) { h = b.h * scale; w = h * a; }
   return img(b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h);
 }
+// White frame of the year book pages, in proportion to the page. A photo that stands across the page
+// (portrait on landscape pages and the other way round) has enough white already and gets a thinner frame.
+function frameBox(c, aspect) {
+  const across = ((aspect || 1.5) > 1) !== (c.W > c.H);
+  const k = across ? 0.035 : 0.066;
+  return { x: c.W * k, y: c.H * k, w: c.W * (1 - 2 * k), h: c.H * (1 - 2 * k) };
+}
+function pair(aspects, b, g) {
+  const a = aspects[0] || 1.5, z = aspects[1] || 1.5;
+  let h = Math.min(b.h, (b.w - g) / (a + z));
+  let w = Math.min(b.w, (b.h - g) / (1 / a + 1 / z));
+  if (h * h * (a + z) >= w * w * (1 / a + 1 / z)) {
+    const x = b.x + (b.w - h * (a + z) - g) / 2, y = b.y + (b.h - h) / 2;
+    return [img(x, y, h * a, h), img(x + h * a + g, y, h * z, h)];
+  }
+  const x = b.x + (b.w - w) / 2, y = b.y + (b.h - w / a - w / z - g) / 2;
+  return [img(x, y, w, w / a), img(x, y + w / a + g, w, w / z)];
+}
 const splitCols = (b, fr, g) => {
   const tot = fr.reduce((a, v) => a + v, 0), avail = b.w - g * (fr.length - 1);
   let x = b.x;
@@ -120,6 +138,13 @@ export const LAYOUTS = {
   voll: { group: 'single', slots: 1, build: (c) => [img(0, 0, c.W, c.H)] },
   passepartout: { group: 'single', slots: 1, build: (c) => [asImg(contentBox(c))] },
   einzeln: { group: 'single', slots: 1, build: (c) => [fit(c.aspects[0], contentBox(c))] },
+  // Year book: one whole photo as large as the page allows. It runs off two opposite edges and leaves
+  // white strips (landscape photo) or white sides (portrait photo) on the others.
+  gross: { group: 'single', slots: 1, build: (c) => [fit(c.aspects[0], { x: 0, y: 0, w: c.W, h: c.H })] },
+  // The calm partner of `gross`: the whole photo with an even white frame.
+  gerahmt: { group: 'single', slots: 1, build: (c) => [fit(c.aspects[0], frameBox(c, c.aspects[0]))] },
+  // Two whole photos of one moment, beside or on top of each other, whichever shows them larger.
+  paar: { group: 'single', slots: 2, build: (c) => pair(c.aspects, frameBox(c, c.W / c.H), Math.max(2, Math.min(c.g, 4))) },
   galerie: {
     group: 'single', slots: 1,
     build: (c) => { const b = contentBox(c); return [fit(c.aspects[0], { x: b.x, y: b.y - b.h * 0.04, w: b.w, h: b.h }, 0.62)]; },
@@ -487,8 +512,8 @@ export const LAYOUTS = {
 };
 
 export const LAYOUT_ORDER = [
-  'auto', 'voll', 'passepartout', 'einzeln', 'galerie', 'bild-text', 'bild-spalte-text', 'titel-bild', 'halb-text',
-  'zwei-a', 'zwei-b', 'zwei-gross-klein', 'zwei-versetzt', 'zwei-randlos', 'zwei-legende',
+  'auto', 'voll', 'gross', 'gerahmt', 'passepartout', 'einzeln', 'galerie', 'bild-text', 'bild-spalte-text', 'titel-bild', 'halb-text',
+  'paar', 'zwei-a', 'zwei-b', 'zwei-gross-klein', 'zwei-versetzt', 'zwei-randlos', 'zwei-legende',
   'drei-gross', 'drei-oben', 'drei-reihe', 'vier-raster', 'vier-eins-drei', 'vier-reihe', 'vier-randlos',
   'fuenf-mosaik', 'sechs-raster', 'neun-kontakt', 'zwoelf-kontakt', 'text', 'zitat', 'leer',
   'tafel', 'tafel-legende', 'tafel-klein', 'tafel-tief', 'quadrat', 'atem', 'atem-ecke', 'atem-oben',
@@ -615,6 +640,7 @@ export function slotCount(id, ed) {
 
 // ---------- Cover ----------
 export const COVER_LAYOUTS = {
+  'cover-blank': { slots: 0, build: () => [] },
   'cover-front': {
     slots: 1,
     build: (cs) => {
@@ -702,6 +728,16 @@ Object.assign(COVER_LAYOUTS, {
   },
 });
 export const COVER_ORDER = ['cover-front', 'cover-wrap', 'cover-wrap-title', 'cover-front-title', 'cover-passepartout', 'cover-front-back', 'cover-plate', 'cover-year', 'cover-minimal', 'cover-typo'];
+
+// Inside of a softcover (U2 and U3, printed as the second page of the cover file). The sheet lies
+// face down: the inside of the front cover is on the left, the inside of the back cover on the right.
+// It holds free text boxes, lines and colour areas; everything that draws a cover can draw insideOf(ed).
+export const insideAllowed = (ed) => ed.binding !== 'hardcover' && (ed.cover?.mode || 'spread') !== 'none';
+export const insideOf = (ed) => ({ ...ed, coverDesign: { slots: [], texts: [], ...(ed.coverInside || {}), layout: 'cover-blank' } });
+export function insideUsed(ed) {
+  const c = ed.coverInside;
+  return !!c && insideAllowed(ed) && (!!c.boxes?.some((b) => b?.value?.trim()) || !!c.shapes?.length || (!!c.bg && c.bg.toLowerCase() !== '#ffffff'));
+}
 
 export function coverFrames(ed, aspectOf = () => null) {
   const cs = coverSpec(ed);

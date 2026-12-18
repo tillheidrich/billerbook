@@ -1,5 +1,5 @@
 import { placement, flipFocal, spreadsOf, coverSpec, clamp, luminance, estimateSpine, spineOf } from './lib/geometry.js';
-import { appendShapes, appendBoxes, LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, pageNumberFor, suggestLayouts, autoVariants, gridLines } from './lib/layouts.js';
+import { appendShapes, appendBoxes, LAYOUTS, LAYOUT_ORDER, COVER_ORDER, COVER_LAYOUTS, buildFrames, pageOwner, isSpreadPage, layoutCtx, coverFrames, insideOf, insideAllowed, pageNumberFor, suggestLayouts, autoVariants, gridLines } from './lib/layouts.js';
 import { findProvider, allProviders, registerProfiles, papersOf, editionSpecFrom, profileFromEdition, validateProfile } from './lib/providers.js';
 import * as ops from './lib/ops.js';
 import { t, tl, getLang, setLang, STRINGS } from './lib/i18n.js';
@@ -72,6 +72,10 @@ function graphicEl(gfx, W, H, k, bg, inset) {
 const CROP_ASPECTS = [['', ''], ['1', '1 : 1'], ['0.8', '4 : 5'], ['0.6667', '2 : 3'], ['1.5', '3 : 2'], ['1.3333', '4 : 3'], ['1.7778', '16 : 9'], ['2', '2 : 1'], ['3', '3 : 1']];
 const aspectOf = (k) => { const it = S.poolMap.get(k); return it?.w ? it.w / it.h : null; };
 
+// Errors of the editor go into the log on this computer (Help > Log), never over the network.
+const reportError = (e) => { try { fetch('/api/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: String(e?.stack || e?.message || e) }) }).catch(() => {}); } catch {} };
+window.addEventListener('error', (ev) => ev.error && reportError(ev.error));
+window.addEventListener('unhandledrejection', (ev) => reportError(ev.reason));
 async function api(path, { method, body, raw } = {}) {
   const r = await fetch(path, {
     method: method || (body !== undefined ? 'POST' : 'GET'),
@@ -229,7 +233,7 @@ function renderTop() {
   S.project.editions.forEach((e, i) => {
     tabs.append(h('button', {
       class: 'ed-tab', role: 'tab', 'aria-selected': i === S.ed, style: { '--c': e.color },
-      onclick: () => { S.ed = i; S.spread = Math.min(S.spread, spreadsOf(e.pages.length).length - 1); S.sel = null; renderAll(); loadPreflight(); },
+      onclick: () => { S.ed = i; S.spread = Math.min(S.spread, spreadsOf(e.pages.length).length - 1); S.sel = null; S.textSel = null; S.shapeSel = null; renderAll(); loadPreflight(); },
       ondblclick: () => editionModal(e),
     }, h('span', { class: 'dot' }), e.name, h('span', { class: 'meta num' }, t('pagesShort', { n: e.pages.length }))));
   });
@@ -462,19 +466,22 @@ function pageEl(i, left, k, spread = false) {
 
 function getSlots(target) {
   const e = ed();
+  if (target.kind === 'inside') return [];
   return target.kind === 'cover' ? (e.coverDesign.slots ||= []) : e.pages[target.page].slots;
 }
 function layerHolder(target) {
   const e = ed();
   if (target.kind === 'master') return (e.masters || []).find((m) => m.id === target.master) || {};
+  if (target.kind === 'inside') return (e.coverInside ||= {});
   return target.kind === 'cover' ? e.coverDesign : e.pages[target.page];
 }
 function getBoxes(target) { return (layerHolder(target).boxes ||= []); }
 function getShapes(target) { return (layerHolder(target).shapes ||= []); }
 function getLayer(target, key) { return key === 'shapes' ? getShapes(target) : getBoxes(target); }
-function layerTarget(target) { return target.kind === 'cover' ? { cover: true } : target.kind === 'master' ? { master: target.master } : { page: target.page }; }
+function layerTarget(target) { return target.kind === 'inside' ? { inside: true } : target.kind === 'cover' ? { cover: true } : target.kind === 'master' ? { master: target.master } : { page: target.page }; }
 function getTexts(target) {
   const e = ed();
+  if (target.kind === 'inside') return [];
   return target.kind === 'cover' ? (e.coverDesign.texts ||= []) : e.pages[target.page].texts;
 }
 function removeFromTarget(s) {
@@ -514,7 +521,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     }
     else { if (f.angle) el.style.transform = `rotate(${f.angle}deg)`; if (target.kind === 'page') el.dataset.fi = String(f.idx); }
     if (tx.value?.trim() && S.project.version != null) {
-      const q = target.kind === 'cover' ? 'cover=1' : target.kind === 'master' ? `master=${target.master}` : `page=${target.page}`;
+      const q = target.kind === 'inside' ? 'inside=1' : target.kind === 'cover' ? 'cover=1' : target.kind === 'master' ? `master=${target.master}` : `page=${target.page}`;
       const img = h('img', { class: 'text-svg', alt: '', draggable: 'false', src: `/api/project/${S.project.id}/text.svg?edition=${ed().id}&${q}&frame=${ix}${isBox ? '&box=1' : ''}&v=${S.project.version}-${encodeURIComponent(JSON.stringify(st)).length}-${(tx.value || '').length}` });
       el.append(img);
       el.classList.add('outlined');
@@ -728,7 +735,8 @@ function addResize(el, target, f, k, W, H) {
 
 // Cover
 function renderCoverStage(st) {
-  const e = ed();
+  const inside = S.coverInside && insideAllowed(ed());
+  const e = inside ? insideOf(ed()) : ed();
   const { cs, frames } = coverFrames(e, aspectOf);
   const avW = st.clientWidth - 60, avH = st.clientHeight - 60;
   const fitK = Math.min(avW / cs.W, avH / cs.H);
@@ -736,7 +744,7 @@ function renderCoverStage(st) {
   const k = fitK * S.zoom;
   const bg = e.coverDesign.bg || '#ffffff';
   const wrap = h('div', { class: 'cover-wrap', style: { width: `${cs.W * k}px`, height: `${cs.H * k}px`, background: bg } });
-  const target = { kind: 'cover' };
+  const target = { kind: inside ? 'inside' : 'cover' };
   if (e.coverDesign.bgGraphic?.id) wrap.append(graphicEl(e.coverDesign.bgGraphic, cs.W, cs.H, k, bg, cs.bleed + (e.safety ?? 6)));
   for (const f of frames) wrap.append(f.kind === 'shape' ? shapeEl(f, target, k) : frameEl(f, target, k, null, { textColor: luminance(bg) < 0.45 ? '#fff' : '#1a1a1a' }));
   const bcEl = barcodeEl(e, cs, k);
@@ -748,12 +756,23 @@ function renderCoverStage(st) {
     wrap.append(h('div', { class: 'cover-hinge', style: { left: `${(cs.spine.x - cs.hinge) * k}px`, width: `${cs.hinge * k}px` } }));
     wrap.append(h('div', { class: 'cover-hinge', style: { left: `${(cs.spine.x + cs.spine.w) * k}px`, width: `${cs.hinge * k}px` } }));
   }
-  st.append(h('div', { class: 'stage-label num' }, `${t('cover')} · ${cs.W.toFixed(1)} × ${cs.H.toFixed(1)} mm · ${t('spine').replace(' (mm)', '')} ${spineOf(e).mm.toFixed(1)} mm${spineOf(e).exact ? '' : ` (${t('spEstimate')})`}`));
+  st.append(h('div', { class: 'stage-label num' }, `${inside ? t('coverInside') : t('cover')} · ${cs.W.toFixed(1)} × ${cs.H.toFixed(1)} mm · ${t('spine').replace(' (mm)', '')} ${spineOf(e).mm.toFixed(1)} mm${spineOf(e).exact ? '' : ` (${t('spEstimate')})`}`));
   mountStage(st, wrap);
   st.append(zoomBar(k));
 }
 
 // Overview + strip
+// A book has hundreds of miniatures. Each one asks for its photo only when it comes near the screen,
+// otherwise the visible ones wait behind all the others. Photos seen before are set at once.
+const seenThumbs = new Set();
+const lazyThumbs = new IntersectionObserver((list) => {
+  for (const x of list) if (x.isIntersecting) { const u = x.target.dataset.bg; x.target.style.backgroundImage = `url("${u}")`; seenThumbs.add(u); lazyThumbs.unobserve(x.target); }
+}, { rootMargin: '400px 1200px' });
+function lazyBg(el, url) {
+  if (seenThumbs.has(url)) el.style.backgroundImage = `url("${url}")`;
+  else { el.dataset.bg = url; lazyThumbs.observe(el); }
+  return el;
+}
 function miniSpread(idx, height) {
   const e = ed();
   const [li, ri] = spreadsOf(e.pages.length)[idx];
@@ -789,17 +808,19 @@ function miniSpread(idx, height) {
       if (f.kind === 'text') { pg.append(h('div', { class: 'mt', style: { ...st, height: `${Math.min(f.h, 4) * k}px` } })); continue; }
       const s = p.slots[f.slot];
       const it = s && S.poolMap.get(s.key);
+      let url = null;
       if (it) {
         const pl = placement(f.w, f.h, it.w, it.h, s, flipFocal(it.focal, s));
         // A mirrored photo: the same pixels of the file, then the miniature is flipped.
         const sxo = s.flipH ? it.w - pl.sx - pl.sw : pl.sx, syo = s.flipV ? it.h - pl.sy - pl.sh : pl.sy;
-        st.backgroundImage = `url("${thumbOf({ key: s.key, tone: s.tone, toneStrength: s.toneStrength }, 200)}")`;
+        url = thumbOf({ key: s.key, tone: s.tone, toneStrength: s.toneStrength }, 200);
         st.backgroundSize = `${it.w * pl.s * k}px ${it.h * pl.s * k}px`;
         st.backgroundPosition = `${(pl.dx - sxo * pl.s) * k}px ${(pl.dy - syo * pl.s) * k}px`;
         if (s.flipH || s.flipV) st.transform = `scale(${s.flipH ? -1 : 1}, ${s.flipV ? -1 : 1})`;
         st.backgroundColor = 'transparent';
       }
-      pg.append(h('div', { class: 'mf', style: st }));
+      const mf = h('div', { class: 'mf', style: st });
+      pg.append(url ? lazyBg(mf, url) : mf);
     }
     box.append(pg);
   };
@@ -1171,9 +1192,9 @@ function barcodeSection(e) {
 function renderTextSection(el) {
   const e = ed();
   const ts = S.textSel;
-  const target = ts.kind === 'cover' ? { cover: true, box: !!ts.box } : ts.kind === 'master' ? { master: ts.master, box: true } : { page: ts.page, box: !!ts.box };
+  const target = ts.kind === 'inside' ? { inside: true, box: true } : ts.kind === 'cover' ? { cover: true, box: !!ts.box } : ts.kind === 'master' ? { master: ts.master, box: true } : { page: ts.page, box: !!ts.box };
   const tkey = ts.box ? 'boxes' : 'texts';
-  const arr = ts.kind === 'cover' ? e.coverDesign[tkey] || [] : ts.kind === 'master' ? (e.masters || []).find((m) => m.id === ts.master)?.boxes || [] : e.pages[pageOwner(e, ts.page).owner]?.[tkey] || [];
+  const arr = ts.kind === 'inside' ? e.coverInside?.boxes || [] : ts.kind === 'cover' ? e.coverDesign[tkey] || [] : ts.kind === 'master' ? (e.masters || []).find((m) => m.id === ts.master)?.boxes || [] : e.pages[pageOwner(e, ts.page).owner]?.[tkey] || [];
   const tx = arr[ts.index];
   if (ts.kind === 'page' && !e.pages[pageOwner(e, ts.page).owner]) return;
   const st = resolveStyle(e, ts.role, tx || {});
@@ -1316,7 +1337,17 @@ function stylesModal() {
 
 function renderCoverInspector(el) {
   const e = ed();
-  if (S.textSel?.kind === 'cover') renderTextSection(el);
+  if (insideAllowed(e)) {
+    const face = (v) => { S.coverInside = v; S.sel = null; S.textSel = null; S.shapeSel = null; renderStage(); renderInspector(); };
+    el.append(h('div', { class: 'sec' }, h('div', { class: 'seg' }, h('button', { 'aria-selected': !S.coverInside, onclick: () => face(false) }, t('coverOutside')), h('button', { 'aria-selected': !!S.coverInside, onclick: () => face(true) }, t('coverInside')))));
+  }
+  if (S.textSel?.kind === 'cover' || S.textSel?.kind === 'inside') renderTextSection(el);
+  if (S.coverInside && insideAllowed(e)) {
+    el.append(h('div', { class: 'sec' }, h('small', { class: 'muted' }, t('coverInsideHint')),
+      h('div', { class: 'row between' }, h('span', { class: 'muted' }, t('background')), h('input', { class: 'input', type: 'color', value: e.coverInside?.bg || '#ffffff', style: { width: '60px' }, onchange: (ev) => mutate((p) => ops.setCover(p, e.id, { insideBg: ev.target.value })) })),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => addBox({ kind: 'inside' }) }, `+ ${t('textBox')}`), h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'inside' }, 'rect') }, `+ ${t('shArea')}`), h('button', { class: 'btn small', onclick: () => addShapeUi({ kind: 'inside' }, 'line') }, `+ ${t('shLine')}`))));
+    return;
+  }
   const cd = e.coverDesign;
   const lays = h('div', { class: 'layouts', style: { gridTemplateColumns: '1fr 1fr' } });
   const cs = coverSpec(e);
@@ -1380,7 +1411,8 @@ function sel(options, value, onChange) {
 function projectsModal(force = false) {
   modal((close) => {
     const list = h('div', { class: 'list' }, '…');
-    api('/api/projects').then((ps) => {
+    api('/api/projects').catch((e) => { list.innerHTML = ''; list.append(h('div', { class: 'li', style: { color: 'var(--error)' } }, e.status === 503 ? t('workMissing') : e.message), h('button', { class: 'btn small', onclick: () => { close(); projectsModal(force); } }, t('retry'))); return null; }).then((ps) => {
+      if (!ps) return;
       list.innerHTML = '';
       if (!ps.length) list.append(h('div', { class: 'li muted' }, '—'));
       for (const p of ps) list.append(h('div', { class: 'li' }, h('span', { class: 'grow' }, p.name), h('span', { class: 'muted' }, p.editions.map((e) => `${e.name} ${e.pages}`).join(' · ')),
@@ -1394,6 +1426,14 @@ function projectsModal(force = false) {
       h('label', { class: 'field' }, h('span', {}, t('projectName')), h('input', { class: 'input', placeholder: t('projectPlaceholder'), oninput: (ev) => { st.name = ev.target.value; } })),
       pathField(t('folders'), '', { onChange: (v) => { st.folder = v; } }),
       h('small', { class: 'muted' }, `${t('lightroom')}: ${t('sources')} →`),
+      pathField(t('workFolder'), S.sys?.workFolder || '', { hint: t('workFolderHint'), onChange: async (v) => {
+        try {
+          if (S.pendingSave) await save();
+          const r = await api('/api/work-folder', { body: { path: v || null } });
+          S.sys.workFolder = r.workFolder; toast(t('workFolderDone', { n: r.copied })); close();
+          if (S.project) await openProject(S.project.id); else projectsModal(force);
+        } catch (e) { toast(e.message); }
+      } }),
       h('div', { class: 'foot' }, !force ? h('button', { class: 'btn', onclick: close }, t('cancel')) : null,
         h('button', { class: 'btn primary', onclick: async () => {
           const p = await api('/api/projects', { body: { name: st.name || 'Photo book', folder: st.folder || undefined } });
@@ -1591,7 +1631,7 @@ function editionModal(existing) {
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')], ['top-outer', t('pnTopOuter')], ['top-center', t('pnTopCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
           h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; })),
-          h('label', { class: 'field' }, h('span', {}, t('quality')), sel([['standard', t('qStandard')], ['compact', t('qCompact')]], e.quality || 'standard', (v) => { e.quality = v; }))),
+          h('label', { class: 'field' }, h('span', {}, t('quality')), sel([['standard', t('qStandard')], ['compact', t('qCompact')], ['light', t('qLight')]], e.quality || 'standard', (v) => { e.quality = v; }))),
         h('div', { class: 'grid2' }, pnNum(e, 'pageNumberFrom', t('pnFrom'), 1), pnNum(e, 'pageNumberStart', t('pnStart'), 1), pnNum(e, 'pageNumberTo', t('pnTo'), null)),
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('fontLbl')), sel((S.catalog?.families || []).map((f) => [f.id, f.name]), resolveStyle(e, 'body').family, (v) => { e.font = v; })),
@@ -1676,7 +1716,7 @@ function autoModal() {
   const o = { perPage: 3, highlightRating: 5, filter: 'unplaced', minRating: 0, breakHours: 36, replace: false, style: 'grid', rightHand: false, order: S.project.sources?.lightroom?.catalog ? 'lightroom' : 'time' };
   modal((close) => [
     h('h2', {}, t('autoTitle')),
-    h('label', { class: 'field' }, h('span', {}, t('autoStyle')), sel([['grid', t('autoGrid')], ['monograph', t('autoMono')]], o.style, (v) => { o.style = v; })),
+    h('label', { class: 'field' }, h('span', {}, t('autoStyle')), sel([['grid', t('autoGrid')], ['yearbook', t('autoYear')], ['monograph', t('autoMono')]], o.style, (v) => { o.style = v; })),
     h('label', { class: 'row' }, h('input', { type: 'checkbox', onchange: (ev) => { o.rightHand = ev.target.checked; } }), t('autoRightHand')),
     h('label', { class: 'field' }, h('span', {}, t('autoOrder')), sel([
       ...(S.project.sources?.lightroom?.catalog ? [['lightroom', t('orderLightroom')]] : []),
@@ -1731,7 +1771,8 @@ function exportModal() {
         if (j.state === 'running') return setTimeout(poll, 700);
         startBtn.disabled = false;
         if (j.state === 'error') { info.textContent = j.error; return; }
-        info.textContent = t('exportDone');
+        info.textContent = j.missingFiles ? `${t('exportDone')} ${t('exportMissing', { n: j.missingFiles })}` : t('exportDone');
+        info.style.color = j.missingFiles ? 'var(--error)' : '';
         results.style.display = '';
         for (const f of j.files) {
           const target = f.file || f.dir || f.csv;
@@ -1747,10 +1788,31 @@ function exportModal() {
       h('span', {}, title), hint ? h('small', {}, hint) : null, extra);
     const group = (title, ...kids) => h('div', { class: 'export-group' }, h('h3', {}, title), ...kids);
     const errs = pf.filter((w) => w.level === 'error').length;
+    // Print files straight from Lightroom, without the detour through its menu.
+    const noFile = pf.filter((w) => w.code === 'no-file').length;
+    const lrInfo = h('small', { class: 'muted' }, t('lrPrintHint'));
+    const lrBtn = h('button', { class: 'btn', onclick: async () => {
+      lrBtn.disabled = true;
+      try {
+        if (S.pendingSave) await save();
+        const r = await api(`/api/project/${S.project.id}/lightroom-export`, { body: { edition: e.id, pages: o.pages || undefined } });
+        const t0 = Date.now();
+        for (;;) {
+          const s = await api(`/api/lightroom/request/${r.id}`);
+          if (s.state === 'waiting') lrInfo.textContent = Date.now() - t0 > 30e3 && !s.plugin ? t('lrNoAnswer') : t('lrWaiting');
+          else if (s.state === 'running') lrInfo.textContent = t('lrRunning', { a: s.done, b: s.total });
+          else { lrInfo.textContent = s.state === 'done' && !s.failed ? t('lrDone', { n: s.total }) : `${t('lrFailed', { n: s.failed || s.total })} ${s.message}`; loadPreflight(); break; }
+          if (!lrBtn.isConnected) break;
+          await new Promise((x) => setTimeout(x, 1500));
+        }
+      } catch (err) { lrInfo.textContent = err.message; }
+      lrBtn.disabled = false;
+    } }, t('lrPrintFiles'));
     return [
       h('h2', {}, `${t('exportTitle')} · ${e.name}`),
       h('div', { class: 'muted num' }, `${e.pages.length} ${t('pages')} · ${e.w} × ${e.h} mm + ${e.bleed} mm ${t('bleed')} · ${e.colorMode === 'cmyk' ? `CMYK${e.icc ? ` (${e.icc.split('/').pop()})` : ''}` : 'RGB'} · ${e.ppi} ppi · ${findProvider(e.provider).name}`),
       pf.length ? h('div', { style: { color: errs ? 'var(--error)' : 'var(--warn)' } }, `${t('preflight')}: ${errs} ${t('errors')}, ${pf.length - errs} ${t('warnings')} – ${t('proofHint')}`) : h('div', { class: 'okline' }, `✓ ${t('allGood')}`),
+      S.project.sources?.lightroom?.catalog ? h('div', { class: 'row' }, lrBtn, noFile ? h('span', { style: { color: 'var(--error)' } }, t('lrMissing', { n: noFile })) : null, lrInfo) : null,
       h('div', { class: 'export-cols' }, h('div', {}, group(t('xgPrint'),
         opt('interior', t('interior'), t(e.interior === 'spreads' ? 'xInteriorSpreads' : 'xInteriorSingle')),
         e.cover?.mode !== 'none' ? opt('cover', t('cover'), t('xCoverHint')) : null),
@@ -2035,8 +2097,21 @@ function helpModal() {
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { close(); connectModal(); } }, `${t('connectAi')}…`)), h('pre', { class: 'code' }, cfg),
     h('div', { class: 'row' }, h('span', { class: 'muted' }, t('language')), sel([['de', 'Deutsch'], ['en', 'English']], getLang(), (v) => { setLang(v); document.documentElement.lang = v; renderAll(); close(); helpModal(); })),
     h('div', { class: 'row' }, h('span', { class: 'muted' }, t('theme')), sel([['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], getTheme(), (v) => setTheme(v))),
+    h('h2', { style: { fontSize: '14px' } }, t('logTitle')), h('p', { class: 'muted', style: { margin: 0 } }, t('logText')),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { close(); logModal(); } }, t('logShow'))),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: close }, t('close'))),
   ]);
+}
+function logModal() {
+  modal((close) => {
+    const pre = h('pre', { class: 'code', style: { maxHeight: '50vh', overflow: 'auto', whiteSpace: 'pre-wrap' } }, '…');
+    let all = '', file = '';
+    api('/api/log?lines=400').then((r) => { all = `Billerbook ${r.version} · ${r.system}\n${r.lines.join('\n')}`; file = r.file; pre.textContent = all; pre.scrollTop = pre.scrollHeight; }).catch((e) => { pre.textContent = e.message; });
+    return [h('h2', {}, t('logTitle')), pre, h('div', { class: 'foot' },
+      h('button', { class: 'btn', onclick: () => navigator.clipboard.writeText(all).then(() => toast(t('copied'))) }, t('logCopy')),
+      h('button', { class: 'btn', onclick: () => file && (window.billerbook?.reveal ? window.billerbook.reveal(file) : api('/api/reveal', { body: { path: file } })) }, t('reveal')),
+      h('button', { class: 'btn primary', onclick: close }, t('close')))];
+  }, { wide: true });
 }
 
 // ---------- keyboard ----------
@@ -2221,7 +2296,7 @@ function addBox(target) {
 function boxSpace(target) {
   const e = ed();
   if (target.kind === 'master') return { W: e.w, H: e.h, ...snapLines(e.w, e.h, 'R') };
-  if (target.kind === 'cover') {
+  if (target.kind === 'cover' || target.kind === 'inside') {
     const cs = coverSpec(e);
     return { W: cs.W, H: cs.H, xs: [cs.W / 2, cs.front.x + cs.front.w / 2, cs.back.x + cs.back.w / 2, cs.front.x, cs.front.x + cs.front.w], ys: [cs.H / 2, cs.visible.y, cs.visible.y + cs.visible.h] };
   }
@@ -2337,7 +2412,7 @@ function renderShapeSection(el) {
     h('label', { class: 'field' }, h('span', {}, `${t('opacity')} ${Math.round((s.opacity ?? 1) * 100)} %`), h('input', { type: 'range', min: 0.05, max: 1, step: 0.05, value: s.opacity ?? 1, onchange: (ev) => upd({ opacity: Number(ev.target.value) }) })),
     h('label', { class: 'field' }, h('span', {}, `${t('rotate')} ${a}°`), h('input', { type: 'range', min: -180, max: 180, step: 1, value: a, onchange: (ev) => upd({ angle: Number(ev.target.value) }) })),
     h('div', { class: 'seg' }, h('button', { 'aria-selected': !s.front, onclick: () => upd({ front: false }) }, t('behindPhotos')), h('button', { 'aria-selected': !!s.front, onclick: () => upd({ front: true }) }, t('inFront'))),
-    alignRow(layerTarget(target), [`s${ss.index}`], target.kind === 'cover'),
+    alignRow(layerTarget(target), [`s${ss.index}`], target.kind === 'cover' || target.kind === 'inside'),
     h('div', { class: 'row' }, h('button', { class: 'btn small danger', onclick: () => { mutate((pr) => ops.removeShape(pr, e.id, layerTarget(target), ss.index)); S.shapeSel = null; renderAll(); } }, t('removeShape'))),
     h('small', { class: 'muted' }, t('shapeHint'))));
 }

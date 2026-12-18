@@ -9,6 +9,7 @@ export const FAMILIES = [
   { id: 'playfair-display', name: 'Playfair Display', kind: 'display', weights: [400, 500, 700], italic: true },
   { id: 'dm-serif-display', name: 'DM Serif Display', kind: 'display', weights: [400], italic: true },
   { id: 'work-sans', name: 'Work Sans', kind: 'sans', weights: [300, 400, 500, 700], italic: true },
+  { id: 'lato', name: 'Lato', kind: 'sans', weights: [300, 400, 700], italic: true },
   { id: 'jost', name: 'Jost', kind: 'sans', weights: [300, 400, 500, 700], italic: true },
   { id: 'archivo', name: 'Archivo', kind: 'sans', weights: [300, 400, 500, 700], italic: true },
   { id: 'caveat', name: 'Caveat', kind: 'hand', weights: [400, 500, 700], italic: false },

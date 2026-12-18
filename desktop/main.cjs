@@ -95,6 +95,12 @@ async function checkNow() {
 
 function buildMenu() {
   const isMac = process.platform === 'darwin';
+  // The exports may live in a work folder, for example on an external drive.
+  const showExports = async () => {
+    let dir = path.join(app.getPath('desktop'), 'Billerbook-Export');
+    try { dir = (await (await fetch(`http://127.0.0.1:${process.env.BILLERBOOK_PORT || 4580}/api/system`)).json()).exports || dir; } catch {}
+    shell.openPath(dir);
+  };
   const template = [
     ...(isMac ? [{ label: 'Billerbook', submenu: [
       { role: 'about' }, { label: 'Check for Updates…', click: checkNow }, { type: 'separator' },
@@ -102,7 +108,7 @@ function buildMenu() {
     ] }] : []),
     { label: 'File', submenu: [
       { label: 'Show Data Folder', click: () => shell.openPath(process.env.BILLERBOOK_DATA) },
-      { label: 'Show Exports', click: () => shell.openPath(path.join(app.getPath('desktop'), 'Billerbook-Export')) },
+      { label: 'Show Exports', click: showExports },
       { type: 'separator' },
       { label: 'Install Lightroom Classic Plug-in…', click: installLrPlugin },
       { type: 'separator' }, isMac ? { role: 'close' } : { role: 'quit' },

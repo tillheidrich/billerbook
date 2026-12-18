@@ -74,7 +74,7 @@ Each rule is written as observed behaviour, then what Billerbook does.
 | Background photo with opacity | yes ("graphic") | yes | yes |
 | Built-in background graphics | yes | yes | yes, 11 vector graphics |
 | Text from metadata | yes | – | yes |
-| Text style presets | yes | yes | yes, styles per edition, 5 presets, 9 fonts + own fonts |
+| Text style presets | yes | yes | yes, styles per edition, 5 presets, 10 fonts + own fonts |
 | Page numbers, hide per page | yes | yes | yes |
 | Guides (bleed, safe area) | yes | yes | yes |
 | Several editions from one photo pool | no | no | yes |

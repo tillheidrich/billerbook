@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.20.0 – 18 Dec 2026
+
+- **Year book layout:** automatic layout in the style of a classic family year book. Whole photos in time order, one per page; on each spread one photo as large as the page allows and one in a white frame, the side changes. Two photos of one moment share a page now and then, drone and panorama photos run across both pages. Measured from two printed books. New page layouts "whole photo, as large as possible", "whole photo in a white frame" and "two whole photos". MCP: `auto_layout` with `style: "yearbook"`.
+- **Inside of the softcover:** text, lines and colour on U2 and U3 (Cover view, Outside / Inside). Exported as the second page of the cover PDF. MCP: `inside: true` in `text_boxes`, `shapes` and `view_spread`.
+- **Print files from Lightroom with one click:** button in the export window, MCP tool `export_from_lightroom`. Lightroom renders only the photos of the book, in the size their place in the book needs, with all edits. Layout and catalog stay as they are.
+- **Work folder:** projects, print files and exports can live in a folder of your choice, for example on an external SSD (Projects window, MCP tool `work_folder`). If the drive is not connected, Billerbook says so.
+- **Log:** errors, exports and Lightroom runs in a text file on your computer (Help > Log, MCP tool `read_log`). Nothing is sent anywhere.
+- **Page thumbnails** under the pages appear at once, also in books with hundreds of pages: only the ones near the screen are loaded.
+- Lato is built in. Third PDF quality "smallest file" for shops with an upload limit. MCP: delete a project. 59 tools.
+
+Fixes
+
+- The export says how many photos have no print file and are missing in the PDF, and stops early when the disk is too full.
+- A photo added to an image folder shows up without a restart.
+- A broken save request can no longer empty a project.
+
 ## 0.19.0 – 18 Dec 2026
 
 Tested with a real yearbook: 617 photos from Lightroom Classic 16, 218 pages, hardcover landscape and softcover portrait.

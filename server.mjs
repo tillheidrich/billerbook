@@ -11,10 +11,11 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as ops from './public/lib/ops.js';
 import { loadProfiles, saveProfile, deleteProfile, providers, readCoverTemplate } from './lib/profiles.mjs';
-import { LAYOUT_ORDER, COVER_ORDER, coverFrames, pageOwner, buildFrames, suggestLayouts, appendBoxes } from './public/lib/layouts.js';
+import { openLog, writeLog, readLog, logFile } from './lib/log.mjs';
+import { LAYOUT_ORDER, COVER_ORDER, coverFrames, insideOf, pageOwner, buildFrames, suggestLayouts, appendBoxes } from './public/lib/layouts.js';
 import { findProvider, profileFromEdition } from './public/lib/providers.js';
-import { spineOf, coverSpec, luminance } from './public/lib/geometry.js';
-import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, DATA } from './lib/store.mjs';
+import { placement, spineOf, coverSpec, luminance } from './public/lib/geometry.js';
+import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, contentDir, exportRoot, setWorkFolder, workFolder, workMissing, DATA } from './lib/store.mjs';
 import { listCollections, readLightroomBook, bookToPages } from './lib/catalog.mjs';
 import { exportInterior, exportCover } from './lib/pdf.mjs';
 import { renderSpread, renderCover, renderPage } from './lib/preview.mjs';
@@ -47,7 +48,9 @@ function mcpConfig() {
 }
 const PUBLIC = path.join(ROOT, 'public');
 export const PORT = Number(process.env.BILLERBOOK_PORT || 4580);
-const log = (...a) => console.error('[billerbook]', ...a); // stdout belongs to MCP when embedded
+openLog(DATA);
+const log = (...a) => { console.error('[billerbook]', ...a); writeLog('info', ...a); }; // stdout belongs to MCP when embedded
+const logError = (...a) => { console.error('[billerbook]', ...a); writeLog('error', ...a); };
 
 const MIME = { '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.ico': 'image/x-icon' };
 
@@ -112,8 +115,8 @@ const OPS = {
   updateFreeFrame: (p, a) => ops.updateFreeFrame(p, a.edition, a.page, a.index, a.rect || {}),
   mirrorLayout: (p, a) => ops.mirrorLayout(p, a.edition, a.page),
   alignFreeFrames: (p, a) => ops.alignFreeFrames(p, a.edition, a.page, a.indices || [], a.mode, a.ref),
-  alignItems: (p, a) => ops.alignItems(p, a.edition, a.master ? { master: a.master } : a.cover ? { cover: true } : { page: a.page }, a.items || [], a.mode, a.ref),
-  distributeItems: (p, a) => ops.distributeItems(p, a.edition, a.master ? { master: a.master } : a.cover ? { cover: true } : { page: a.page }, a.items || [], a.axis),
+  alignItems: (p, a) => ops.alignItems(p, a.edition, a.master ? { master: a.master } : a.inside ? { inside: true } : a.cover ? { cover: true } : { page: a.page }, a.items || [], a.mode, a.ref),
+  distributeItems: (p, a) => ops.distributeItems(p, a.edition, a.master ? { master: a.master } : a.inside ? { inside: true } : a.cover ? { cover: true } : { page: a.page }, a.items || [], a.axis),
   distributeFreeFrames: (p, a) => ops.distributeFreeFrames(p, a.edition, a.page, a.indices || [], a.axis),
   moveFreeFrame: (p, a) => ops.moveFreeFrame(p, a.edition, a.page, a.index, a.to),
   addFreeFrame: (p, a) => ops.addFreeFrame(p, a.edition, a.page, a.kind),
@@ -158,7 +161,7 @@ const OPS = {
       let info;
       try { info = inspectFontFile(f); } catch { throw httpError(400, 'not a readable font'); }
       const id = slug(info.family).toLowerCase();
-      const dir = path.join(DATA, 'fonts', id);
+      const dir = contentDir('fonts', id);
       fs.mkdirSync(dir, { recursive: true });
       const key = `${info.weight}-${info.italic ? 'italic' : 'normal'}`;
       // A font from a collection is written out as a standalone file.
@@ -321,6 +324,13 @@ async function lightroomUsage({ missing = false } = {}) {
   return out;
 }
 
+// ---------- print files from Lightroom ----------
+// Billerbook cannot render RAW files itself: it leaves a request, the plug-in asks every few seconds.
+const lrRequests = new Map();
+let lrLogAt = [];
+const PRINT_SIZES = [3000, 4000, 5000, 6500]; // long side in pixels; anything larger: full size
+let lrSeen = 0;
+
 // ---------- jobs (export) ----------
 const jobs = new Map();
 // parts: interior, cover (print PDFs) · proof (proof PDF) · screen (small PDF for screens) ·
@@ -341,8 +351,19 @@ function startExport(project, edId, { parts = ['interior', 'cover'], preview = f
       // Only some pages (e.g. "1-4, 8"): every part works on that selection.
       const ed = subsetEdition(ops.getEdition(project, edId), pages);
       const pool = await buildPool(project);
-      const dir = outDir || path.join(os.homedir(), 'Desktop', 'Billerbook-Export');
+      const dir = outDir || exportRoot();
       await fsp.mkdir(dir, { recursive: true });
+      // Enough room? A full disk in the middle of a 3 GB PDF costs the evening.
+      if (!preview && parts.some((x) => ['interior', 'idml', 'images', 'originals', 'package'].includes(x))) {
+        const st = await fsp.statfs(dir).catch(() => null);
+        const guess = ed.pages.length * (ed.quality === 'light' ? 4e6 : ed.quality === 'compact' ? 7e6 : 12e6);
+        if (st && st.bavail * st.bsize < guess + 1e9) throw new Error(`not enough free space in ${dir}: about ${(guess / 1e9).toFixed(1)} GB needed, ${((st.bavail * st.bsize) / 1e9).toFixed(1)} GB free`);
+      }
+      // Photos without a print file leave their frame empty. Say so with the result, not only in the preflight.
+      if (!preview && parts.some((x) => x === 'interior' || x === 'cover')) {
+        const keys = new Set(); for (const pg of ed.pages) for (const s of pg.slots || []) if (s?.key) keys.add(s.key); for (const s of ed.coverDesign?.slots || []) if (s?.key) keys.add(s.key);
+        job.missingFiles = [...keys].filter((k) => !pool.map.get(k)?.file).length;
+      }
       const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
       const base = `${slug(project.name)}_${slug(ed.name)}_${stamp}${preview ? '_vorschau' : ''}${ed.subset ? `_s${slug(pages)}` : ''}`;
       const n = ed.pages.length;
@@ -372,7 +393,7 @@ function startExport(project, edId, { parts = ['interior', 'cover'], preview = f
       if (parts.includes('originals')) await step('originals', () => collectOriginals({ ed, pool: pool.map, dir, base, onProgress: (d, t) => prog(Math.round((d / t) * n)) }));
       job.dir = dir;
       job.state = 'done';
-    } catch (e) { job.state = 'error'; job.error = e.message; log(e); } finally { job.finished = Date.now(); jobDone(); }
+    } catch (e) { job.state = 'error'; job.error = e.message; logError(`export ${id}:`, e); } finally { job.finished = Date.now(); jobDone(); }
   })();
   return job;
 }
@@ -511,9 +532,25 @@ async function route(req, res) {
     req.on('close', () => clients.delete(res));
     return;
   }
+  // The log on this computer: read it (help window, MCP) or add an error of the editor.
+  if (p === '/api/log' && req.method === 'POST') {
+    const b = await body(req, 16 << 10);
+    if ((lrLogAt = lrLogAt.filter((t) => Date.now() - t < 60e3)).length < 30) { lrLogAt.push(Date.now()); writeLog('error', 'editor:', String(b?.message || '').slice(0, 2000)); }
+    return json(res, { ok: true });
+  }
+  if (p === '/api/log') return json(res, { file: logFile(), version: PKG.version, system: `${os.type()} ${os.release()} ${os.arch()}`, lines: readLog(Number(url.searchParams.get('lines')) || 300) });
+  // Where projects, print files and exports live; null = the standard folders on this computer.
+  if (p === '/api/work-folder' && req.method === 'POST') {
+    const b = await body(req);
+    if ([...jobs.values()].some((j) => j.state === 'running') || [...lrRequests.values()].some((r) => r.state === 'running')) throw httpError(409, 'an export is running, try again when it is done');
+    const r = await setWorkFolder(b?.path || null);
+    log(`work folder: ${r.workFolder || 'standard'}, ${r.copied} projects copied`);
+    broadcast({ type: 'projects' });
+    return json(res, r);
+  }
   if (p === '/api/system') {
     return json(res, {
-      app: 'Billerbook', version: PKG.version, platform: process.platform, data: DATA, node: process.version, mcp: mcpConfig(),
+      app: 'Billerbook', version: PKG.version, platform: process.platform, data: DATA, workFolder: workFolder(), workMissing: workMissing(), exports: workMissing() ? null : exportRoot(), node: process.version, mcp: mcpConfig(),
       icc: printProfiles(), iccDefault: defaultPrintProfile(),
       providers: providers(), layouts: LAYOUT_ORDER, coverLayouts: COVER_ORDER,
     });
@@ -562,6 +599,69 @@ async function route(req, res) {
     const hash = crypto.createHash('sha1').update(body).digest('hex').slice(0, 12);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
     return res.end(`H\t${hash}\n${body}\n`);
+  }
+  // Print-file requests for the Lightroom plug-in, oldest first: X request, project, folder, then I lr-uuid.
+  if (p === '/api/lightroom/requests.txt') {
+    lrSeen = Date.now();
+    const r = [...lrRequests.values()].find((x) => x.state === 'waiting');
+    res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(r ? `${['X', r.id, r.project, clean(r.folder)].join('\t')}\n${r.ids.map((i) => `I\t${i.id}\t${i.size}\t${i.again ? 1 : 0}`).join('\n')}\n` : '\n');
+  }
+  if (p === '/api/lightroom/request-status' && req.method === 'POST') {
+    const b = await body(req, 64 << 10);
+    const r = lrRequests.get(String(b?.id || ''));
+    if (!r) throw httpError(404, 'request not found');
+    if (!['running', 'done', 'canceled', 'error'].includes(b.state)) throw httpError(400, 'state');
+    if (b.state !== 'running') writeLog(b.state === 'done' && !Number(b.failed) ? 'info' : 'error', `Lightroom print files ${b.state}: ${Number(b.done) || 0} rendered, ${Number(b.failed) || 0} failed`, String(b.message || ''));
+    Object.assign(r, { state: b.state, done: Number(b.done) || 0, total: Number(b.total) || 0, failed: Number(b.failed) || 0, message: String(b.message || '').slice(0, 400), at: Date.now() });
+    if (r.state === 'done') dropPool(r.project);
+    return json(res, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/lightroom\/request\/([\w-]+)$/))) {
+    const r = lrRequests.get(m[1]);
+    if (!r) throw httpError(404, 'request not found');
+    const { ids, ...info } = r;
+    return json(res, { ...info, photos: ids.length, plugin: Date.now() - lrSeen < 60e3 });
+  }
+  if ((m = p.match(/^\/api\/project\/([\w-]+)\/lightroom-export$/)) && req.method === 'POST') {
+    const pr = await loadProject(m[1]);
+    if (!pr.sources?.lightroom?.catalog) throw httpError(400, 'this project has no Lightroom catalog');
+    const b = (await body(req, 64 << 10)) || {};
+    const pool = await buildPool(pr);
+    // Long side in pixels each photo needs for its place in the book. A RAW at full size can be 80 MB as
+    // a JPEG; a book of 600 photos would fill a disk and print no better.
+    const need = new Map();
+    const want = (key, px) => need.set(key, Math.max(need.get(key) || 0, px));
+    const frame = (ed, f, s) => {
+      const it = s?.key && pool.map.get(s.key);
+      if (!it?.w || !it.key.startsWith('lr:')) return;
+      const pl = placement(f.w, f.h, it.w, it.h, s, it.focal);
+      want(s.key, (Math.max(it.w, it.h) * pl.s / 25.4) * (ed.ppi || 300) * 1.08);
+    };
+    const aspectOf = (k) => { const it = pool.map.get(k); return it?.w ? it.w / it.h : null; };
+    if (b.scope === 'all') { const px = Math.max(...pr.editions.map((e) => (Math.max(e.w, e.h) / 25.4) * (e.ppi || 300) * 1.15)); for (const it of pool.items) want(it.key, px); }
+    else for (const ed of b.edition ? [ops.getEdition(pr, b.edition)] : pr.editions) {
+      const only = b.pages ? new Set(subsetEdition(ed, b.pages).subset?.map((n) => n - 1)) : null;
+      ed.pages.forEach((pg, i) => {
+        if (only && !only.has(i)) return;
+        if (pageOwner(ed, i).owner === i) for (const f of buildFrames(ed, i, aspectOf)) if (f.kind === 'image') frame(ed, f, pg.slots?.[f.slot]);
+        if (pg.bgPhoto?.key) want(pg.bgPhoto.key, (Math.max(ed.w, ed.h) / 25.4) * (ed.ppi || 300) * 1.6);
+      });
+      if (!only) for (const f of coverFrames(ed, aspectOf).frames) if (f.kind === 'image') frame(ed, f, ed.coverDesign?.slots?.[f.slot]);
+    }
+    const ids = [];
+    for (const [k, px] of need) {
+      if (!k.startsWith('lr:')) continue;
+      const it = pool.map.get(k), full = Math.max(it?.lrW || 0, it?.lrH || 0), size = PRINT_SIZES.find((x) => x >= px) || 0;
+      // Rendered before, but too small for its place today: render again.
+      const again = !!it?.file && Math.max(it.w, it.h) < Math.min(px / 1.08, full || Infinity) * 0.995;
+      ids.push({ id: k.slice(3), size, again });
+    }
+    if (!ids.length) throw httpError(400, 'no Lightroom photos on these pages');
+    for (const [id, r] of lrRequests) if (Date.now() - r.at > 3600e3) lrRequests.delete(id);
+    const r = { id: crypto.randomUUID().slice(0, 8), project: pr.id, folder: lrExportFolder(pr), ids, state: 'waiting', done: 0, total: ids.length, failed: 0, message: '', at: Date.now() };
+    lrRequests.set(r.id, r);
+    return json(res, { id: r.id, photos: ids.length, folder: r.folder, plugin: Date.now() - lrSeen < 60e3 });
   }
   // The Lightroom plug-in exported print files: rebuild the pool so the editor shows them.
   if (p === '/api/lightroom/exported' && req.method === 'POST') {
@@ -613,6 +713,8 @@ async function route(req, res) {
     if (req.method === 'GET') return json(res, await loadProject(id));
     if (req.method === 'PUT') {
       const b = await body(req);
+      // Saving replaces the whole project: refuse anything that is not one, or the book would be gone.
+      if (!b?.project || !Array.isArray(b.project.editions) || !b.project.editions.length || b.project.editions.some((e) => !e?.id || !Array.isArray(e.pages))) throw httpError(400, 'send { project } with its editions');
       const r = await withProject(id, (cur) => {
         if (b.baseVersion != null && b.baseVersion !== cur.version) throw httpError(409, 'conflict');
         // Remember id and version before clearing: saveProject counts on from cur.version.
@@ -623,7 +725,7 @@ async function route(req, res) {
       return json(res, { version: r.project.version });
     }
     if (req.method === 'DELETE') {
-      await fsp.rename(path.join(DATA, 'projects', `${id}.json`), path.join(DATA, 'projects', `${id}.json.deleted`));
+      await fsp.rename(path.join(contentDir('projects'), `${id}.json`), path.join(contentDir('projects'), `${id}.json.deleted`));
       broadcast({ type: 'projects' });
       return json(res, { ok: true });
     }
@@ -675,7 +777,7 @@ async function route(req, res) {
     const w = Math.min(4000, Number(url.searchParams.get('w')) || 1600);
     const proof = url.searchParams.get('proof') ? { gamut: url.searchParams.get('gamut') === '1' } : null;
     const o = { proof };
-    const buf = url.searchParams.get('cover') ? await renderCover(pr, ed, pool.map, w, { ...o, guides: url.searchParams.get('guides') !== '0' })
+    const buf = url.searchParams.get('cover') || url.searchParams.get('inside') ? await renderCover(pr, ed, pool.map, w, { ...o, inside: url.searchParams.get('inside') === '1', guides: url.searchParams.get('guides') !== '0' })
       : url.searchParams.get('page') != null ? await renderPage(pr, ed, pool.map, Number(url.searchParams.get('page')), w, o)
         : await renderSpread(pr, ed, pool.map, Number(url.searchParams.get('spread') || 0), w, o);
     res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'no-store' });
@@ -747,7 +849,7 @@ async function route(req, res) {
     return res.end(fontFaceCss(pr));
   }
   if ((m = p.match(/^\/api\/fonts\/([\w-]+)\/(\d+-(?:normal|italic))$/))) {
-    const dir = path.join(DATA, 'fonts', m[1]);
+    const dir = path.join(contentDir('fonts'), m[1]);
     const file = fs.existsSync(dir) ? fs.readdirSync(dir).find((x) => x.startsWith(m[2])) : null;
     if (!file) { res.writeHead(404); return res.end(); }
     const fontType = { '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff' }[path.extname(file).toLowerCase()] || 'application/octet-stream';
@@ -770,6 +872,8 @@ async function route(req, res) {
       const m = (ed.masters || []).find((x) => x.id === mid);
       if (!m) throw httpError(404, 'no such master');
       frames = appendBoxes([], m.boxes, ed.w, ed.h); tx = m.boxes?.[idx]; bg = '#ffffff';
+    } else if (url.searchParams.get('inside')) {
+      frames = coverFrames(insideOf(ed)).frames; tx = ed.coverInside?.boxes?.[idx]; bg = ed.coverInside?.bg || '#ffffff';
     } else if (url.searchParams.get('cover')) {
       frames = coverFrames(ed).frames; tx = (box ? ed.coverDesign?.boxes : ed.coverDesign?.texts)?.[idx]; bg = ed.coverDesign?.bg || '#ffffff';
     } else {
@@ -814,7 +918,7 @@ async function route(req, res) {
   if ((m = p.match(/^\/api\/project\/([\w-]+)\/import-html$/)) && req.method === 'POST') {
     const b = await body(req);
     if (!b.source) throw httpError(400, 'source (URL or .html file) required');
-    const dir = path.join(DATA, 'imports', m[1], `web-${ops.rid()}`);
+    const dir = contentDir('imports', m[1], `web-${ops.rid()}`);
     const src = await loadHtmlSource(String(b.source), dir, { maxImages: Math.max(0, Math.min(400, Number(b.maxPhotos) || 0)) });
     const r = await withProject(m[1], (pr) => {
       let ed;
@@ -938,7 +1042,7 @@ export function start({ port = PORT, open = false } = {}) {
       if (external) { res.writeHead(404); return res.end(); }
       await route(req, res);
     } catch (e) {
-      if (e.status !== 409) log(e.message);
+      if (e.status !== 409) (e.status && e.status < 500 ? log : logError)(`${req.method} ${req.url.split('?')[0]}:`, e.status ? e.message : e);
       if (!res.headersSent) json(res, { error: e.message }, e.status || 500); else res.end();
     }
   });

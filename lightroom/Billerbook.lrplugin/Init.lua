@@ -2,6 +2,7 @@
 local LrTasks = import 'LrTasks'
 local LrPrefs = import 'LrPrefs'
 local Sync = require 'Sync'
+local ExportRun = require 'ExportRun'
 
 local prefs = LrPrefs.prefsForPlugin()
 if prefs.autoSync == nil then prefs.autoSync = true end
@@ -21,5 +22,14 @@ LrTasks.startAsyncTask(function()
       end
     end
     LrTasks.sleep(20)
+  end
+end)
+
+-- Print files requested in Billerbook (button in the export window, or an assistant over MCP).
+LrTasks.startAsyncTask(function()
+  LrTasks.sleep(10)
+  while _G.BillerbookRunning do
+    local ok, busy = LrTasks.pcall(ExportRun.serveRequests)
+    LrTasks.sleep(ok and busy and 1 or 5)
   end
 end)

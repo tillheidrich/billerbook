@@ -22,7 +22,7 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Templates that look like a real photo book.** Fifteen book templates set fonts, text styles, page colour, cover and the rhythm of the pages in one step. Monograph, Year book, Gallery, Botanical, Travel journal, Wedding and a Christmas year review; four in the manner of well-known photo books without copying any (Reportage, Chronicle, Cinematic, Backstage) plus Street; and the classic lab styles Classic photo book, Collage and Memory book. Apply one to a finished book and the photo-book pages take its rhythm while your grids and free frames stay; or let it lay out the pages again. The preview uses your own photos before you apply anything.
 
-**Layouts that adapt.** 57 page and spread layouts, all calculated from the page size. Copy a landscape hardcover into a portrait softcover and the pages re-flow instead of breaking. The auto grid keeps every photo's aspect ratio, so 3:2 photos are not squeezed into square templates.
+**Layouts that adapt.** 60 page and spread layouts, all calculated from the page size. Copy a landscape hardcover into a portrait softcover and the pages re-flow instead of breaking. The auto grid keeps every photo's aspect ratio, so 3:2 photos are not squeezed into square templates.
 
 **The layout panel knows your photos.** It opens with the layouts that fit the photos on the page (fewest cropped photos, most of the page used), then every arrangement of the auto grid, then all layouts filtered by number of photos. Spread layouts are offered on right pages too and go to the left page of the opening. Drag single pages or whole spreads in the strip; spreads stay together and no photo is lost.
 
@@ -32,7 +32,7 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Free frames when you need them.** Turn any layout into free frames. Drag the ✥ handle to move a frame, drag the corner to resize, or type position and size in millimetres. Frames snap to margins, centre, thirds, the gutter and the canon block.
 
-**Typography that prints as it looks.** Nine open-licence typefaces are built in (EB Garamond, Source Serif 4, Cormorant Garamond, Playfair Display, DM Serif Display, Work Sans, Jost, Archivo, Caveat), and you can add your own TTF or OTF or pick any font installed on your Mac (Helvetica, Avenir Next, Futura …), font collections included. Text styles per edition hold font, weight, italic, size, leading, tracking, capitals and colour; change a style and every text using it follows. Text goes into the PDF as outlines, so the print shop needs no fonts, and the editor shows the exact line breaks the PDF will have. Preflight warns when text does not fit its frame or is smaller than 6 pt.
+**Typography that prints as it looks.** Ten open-licence typefaces are built in (EB Garamond, Source Serif 4, Cormorant Garamond, Playfair Display, DM Serif Display, Work Sans, Lato, Jost, Archivo, Caveat), and you can add your own TTF or OTF or pick any font installed on your Mac (Helvetica, Avenir Next, Futura …), font collections included. Text styles per edition hold font, weight, italic, size, leading, tracking, capitals and colour; change a style and every text using it follows. Text goes into the PDF as outlines, so the print shop needs no fonts, and the editor shows the exact line breaks the PDF will have. Preflight warns when text does not fit its frame or is smaller than 6 pt.
 
 **Tones and graphics.** Black and white, warm, sepia, selenium or cool per photo, without touching the original. Eleven background graphics (paper, kraft, linen, gradient, vignette, frames, corner marks, dot grid, ruled lines), drawn as vector graphics with lines no thinner than 0.3 mm.
 
@@ -68,7 +68,7 @@ Open source · macOS app · works with Lightroom Classic, Capture One or any fol
 
 **Find your files again.** The file list (CSV and TXT) names every photo in an edition with page, frame, full path, Lightroom ID, effective resolution and tone. *Collect originals* copies them into one folder, named by page.
 
-**Ask your AI to lay it out.** Billerbook ships an MCP server with 56 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
+**Ask your AI to lay it out.** Billerbook ships an MCP server with 59 tools, so an assistant can do everything the app does: choose print shop and paper, apply templates and text styles, tone photos, set the barcode, look at spreads with soft proof, export any format. *Connect AI* adds Billerbook to Claude Desktop in one click. ChatGPT and claude.ai connect through a public address with OAuth 2.1 and a six-digit code that only the app shows. Changes appear live in the app.
 
 **Light or dark.** The app follows the system setting or stays light or dark, in neutral greys without a colour cast so photos are judged correctly.
 

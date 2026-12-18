@@ -321,7 +321,7 @@ server.tool('list_layouts', 'Available page and cover layouts with names. With p
   return text({
     page: s.layouts, cover: s.coverLayouts, names: STRINGS.en.layouts,
     notes: {
-      auto: 'justified grid, any number of photos, no cropping', voll: 'one photo full bleed', passepartout: 'one photo filling the margins', einzeln: 'one photo uncropped inside margins',
+      auto: 'justified grid, any number of photos, no cropping', voll: 'one photo full bleed', passepartout: 'one photo filling the margins', einzeln: 'one photo uncropped inside margins', gross: 'one photo uncropped, as large as the page allows (white strips on two sides)', gerahmt: 'one photo uncropped in an even white frame', paar: 'two uncropped photos of one moment',
       galerie: 'small photo centred, lots of white', 'bild-text': 'photo + caption', 'halb-text': 'half-page bleed photo + text', text: 'title + body text',
       'dps-voll': 'panorama across the spread (left pages only)', 'dps-streifen': 'panorama strip across the spread', 'dps-voll-zwei': 'left full bleed + 2 on the right', 'dps-voll-raster': 'left full bleed + 2×2 right', 'dps-auto': 'justified per half',
     },
@@ -357,7 +357,7 @@ server.tool('add_edition', 'Add an edition (another version of the same book, e.
   return text({ id: ed.id, name: ed.name, pages: ed.pages.length });
 });
 
-server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), pageNumberFrom / pageNumberTo (physical pages that carry a number), pageNumberStart (number shown on pageNumberFrom), layoutGrid {cols, rows, gap} (snap grid for free layouts), wholePhotos (true = portrait photos in landscape frames and landscape photos in portrait frames are shown whole instead of cropped; default for new editions), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
+server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), pageNumberFrom / pageNumberTo (physical pages that carry a number), pageNumberStart (number shown on pageNumberFrom), layoutGrid {cols, rows, gap} (snap grid for free layouts), wholePhotos (true = portrait photos in landscape frames and landscape photos in portrait frames are shown whole instead of cropped; default for new editions), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85 | light = JPEG 75, for shops with an upload limit). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
   project: P, edition: E, settings: z.record(z.string(), z.any()),
 }, async (a) => {
   if (remote && 'icc' in a.settings) remoteOnly('icc');
@@ -372,8 +372,11 @@ server.tool('auto_layout', 'Lay out photos automatically, by default in chronolo
   filter: z.enum(['all', 'unplaced', 'nowhere']).default('unplaced'), min_rating: z.number().optional(),
   keys: z.array(z.string()).optional().describe('Explicit image keys in the desired order'),
   replace: z.boolean().default(false), at: z.number().optional(), break_hours: z.number().default(36),
-  style: z.enum(['grid', 'monograph']).default('grid').describe('grid: several photos per page. monograph: one photo per page in canon margins (photo-book style), top-rated full bleed, every fifth a small "breathing" photo'),
+  style: z.enum(['grid', 'monograph', 'yearbook']).default('grid').describe('grid: several photos per page. yearbook: the classic family year book: whole photos in time order, one per page, on each spread one as large as the page allows and one in a white frame, two photos of one moment together now and then, wide (drone, panorama) photos across both pages. monograph: one photo per page in canon margins (photo-book style), top-rated full bleed, every fifth a small "breathing" photo'),
   right_hand: z.boolean().default(false).describe('monograph only: photos only on right pages, left pages stay white'),
+  pairs: z.boolean().optional().describe('yearbook only: put two photos of one moment on a page (default: yes on landscape pages, no on portrait pages)'),
+  panoramas: z.boolean().default(true).describe('yearbook only: wide photos across both pages'),
+  panorama_every: z.number().default(24).describe('yearbook only: at least this many pages between two double-page photos'),
   order: z.enum(['time', 'lightroom', 'name', 'rating', 'given']).default('time').describe('time: capture time. lightroom: as sorted in the Lightroom collection (also custom order). name: file name. rating: best first. given: the order of keys'),
 }, async (a) => {
   const pid = await projectId(a.project);
@@ -381,6 +384,7 @@ server.tool('auto_layout', 'Lay out photos automatically, by default in chronolo
     order: a.keys && a.order === 'time' ? 'given' : a.order, pad: true,
     edition: await editionId(pid, a.edition), perPage: a.per_page, highlightRating: a.highlight_rating, filter: a.filter,
     minRating: a.min_rating, keys: a.keys, replace: a.replace, at: a.at, breakHours: a.break_hours, style: a.style, rightHand: a.right_hand,
+    pairs: a.pairs, panoramas: a.panoramas, panoramaEvery: a.panorama_every,
   });
   return text(r);
 });
@@ -401,12 +405,12 @@ server.tool('get_pages', 'Pages of an edition with layout and placed images.', {
 });
 
 server.tool('view_spread', 'Render a spread (two facing pages), one page or the cover as an image to check the layout visually, with the real fonts, tones, graphics and barcode. Spread 0 is page 1 alone; spread n shows pages 2n and 2n+1 (1-based numbering: pages 2n, 2n+1). soft_proof shows the colours after the printer’s CMYK conversion; gamut additionally paints colours that shift visibly in magenta-grey.', {
-  project: P, edition: E, spread: z.number().default(0), page: z.number().int().optional().describe('Render this single page instead of a spread'), cover: z.boolean().default(false),
+  project: P, edition: E, spread: z.number().default(0), page: z.number().int().optional().describe('Render this single page instead of a spread'), cover: z.boolean().default(false), inside: z.boolean().default(false).describe('inside of a softcover'),
   soft_proof: z.boolean().default(false), gamut: z.boolean().default(false),
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
-  const q = `${a.cover ? '&cover=1' : a.page != null ? `&page=${a.page}` : ''}${a.soft_proof || a.gamut ? `&proof=1${a.gamut ? '&gamut=1' : ''}` : ''}`;
+  const q = `${a.inside ? '&inside=1' : a.cover ? '&cover=1' : a.page != null ? `&page=${a.page}` : ''}${a.soft_proof || a.gamut ? `&proof=1${a.gamut ? '&gamut=1' : ''}` : ''}`;
   const buf = await call(`/api/project/${pid}/spread.jpg?edition=${eid}&spread=${a.spread}${q}&w=1400`, { raw: true });
   return { content: [{ type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg' }] };
 });
@@ -433,10 +437,17 @@ server.tool('set_page_layout', 'Set the layout of a page. Extra images that no l
   return text(r);
 });
 
-server.tool('manage_project', 'Project housekeeping: rename the project, delete an edition (never the last one), remove a custom font.', {
-  project: P, action: z.enum(['rename', 'delete_edition', 'remove_font']), name: z.string().max(200).optional(), edition: z.string().optional(), family: z.string().optional(),
+server.tool('manage_project', 'Project housekeeping: rename the project, delete an edition (never the last one), remove a custom font, delete the project (confirm must repeat its exact name; the file is kept next to the others with the ending .deleted).', {
+  project: P, action: z.enum(['rename', 'delete_edition', 'remove_font', 'delete_project']), name: z.string().max(200).optional(), edition: z.string().optional(), family: z.string().optional(), confirm: z.string().optional(),
 }, async (a) => {
   const pid = await projectId(a.project);
+  if (a.action === 'delete_project') {
+    if (remote) remoteOnly('delete_project');
+    const cur = await call(`/api/project/${pid}`);
+    if (a.confirm !== cur.name) throw new Error(`to delete, pass confirm: "${cur.name}"`);
+    await call(`/api/project/${pid}`, { method: 'DELETE' });
+    return text('ok');
+  }
   if (a.action === 'rename') { if (!a.name?.trim()) throw new Error('name needed'); await op(pid, 'rename', { name: a.name.trim() }); return text('ok'); }
   if (a.action === 'delete_edition') {
     if (remote) remoteOnly('delete_edition');
@@ -571,10 +582,10 @@ server.tool('set_text', 'Set the text of a text frame on a page (index = text fr
 
 server.tool('set_cover', 'Design the cover: layout, photo(s), title/spine/back texts, background colour.', {
   project: P, edition: E, layout: z.string().optional(), key: z.string().optional(), slot: z.number().default(0),
-  texts: z.array(z.string()).optional().describe('Texts in the order of the layout text frames (e.g. spine, back)'), bg: z.string().optional(),
+  texts: z.array(z.string()).optional().describe('Texts in the order of the layout text frames (e.g. spine, back)'), bg: z.string().optional(), inside_bg: z.string().optional().describe('background of the inside of a softcover'),
 }, async (a) => {
   const pid = await projectId(a.project);
-  await op(pid, 'setCover', { edition: await editionId(pid, a.edition), layout: a.layout, key: a.key, slot: a.key ? a.slot : undefined, texts: a.texts?.map((v) => ({ value: v })), bg: a.bg });
+  await op(pid, 'setCover', { edition: await editionId(pid, a.edition), layout: a.layout, key: a.key, slot: a.key ? a.slot : undefined, texts: a.texts?.map((v) => ({ value: v })), bg: a.bg, insideBg: a.inside_bg });
   return text('ok');
 });
 
@@ -600,6 +611,33 @@ server.tool('export_pdf', 'Export files. Print: interior, cover (PDF/X-4 built, 
     const j = await call(`/api/jobs/${job.id}`);
     if (!['running', 'queued'].includes(j.state)) return text(j);
   }
+});
+
+server.tool('export_from_lightroom', 'Let Lightroom Classic render the print files: full-resolution JPEGs with all edits for the photos of an edition (or some pages, or the whole pool). Photos that are already rendered and not edited since are skipped. Nothing in the catalog or the layout changes; the pages simply print from these files. Needs Lightroom open with the Billerbook plug-in 0.20 or newer. Returns when done or after wait_seconds (call again with request to keep waiting).', {
+  project: P, edition: E.optional(), pages: z.string().optional().describe('Only these pages, e.g. "1-10" (1-based)'), scope: z.enum(['book', 'all']).default('book').describe('book: photos placed in the edition (all editions without edition). all: every photo of the pool'),
+  request: z.string().optional().describe('id of a running request'), wait_seconds: z.number().min(0).max(1500).default(240),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  const id = a.request || (await call(`/api/project/${pid}/lightroom-export`, { body: { edition: a.edition ? await editionId(pid, a.edition) : undefined, pages: a.pages, scope: a.scope } })).id;
+  const end = Date.now() + a.wait_seconds * 1000, started = Date.now();
+  for (;;) {
+    const r = await call(`/api/lightroom/request/${id}`);
+    if (!['waiting', 'running'].includes(r.state)) return text(r);
+    if (r.state === 'waiting' && !r.plugin && Date.now() - started > 30e3) return text({ ...r, hint: 'No answer from Lightroom. Open Lightroom Classic with this catalog; the Billerbook plug-in must be version 0.20 or newer (in Billerbook: Sources > install plug-in, then restart Lightroom). The request stays open.' });
+    if (Date.now() > end) return text({ ...r, hint: `still working, call again with request: "${id}"` });
+    await new Promise((x) => setTimeout(x, 2000));
+  }
+});
+
+server.tool('work_folder', 'Where Billerbook keeps projects, print files from Lightroom and exports. Without path: show it. With path: copy all projects into that folder (e.g. on an external drive) and work there from now on; the old folder is kept as a backup. path "standard" goes back to the folders on this computer.', { path: z.string().optional() }, async (a) => {
+  if (remote) remoteOnly('work_folder');
+  if (a.path == null) { const s = await call('/api/system'); return text({ workFolder: s.workFolder, available: !s.workMissing, exports: s.exports }); }
+  return text(await call('/api/work-folder', { body: { path: a.path === 'standard' ? null : a.path } }));
+});
+
+server.tool('read_log', 'Errors, exports and Lightroom runs from the log on this computer, newest last. Look here when something failed or the user reports a problem.', { lines: z.number().int().min(1).max(1000).default(80) }, async (a) => {
+  if (remote) remoteOnly('read_log');
+  return text(await call(`/api/log?lines=${a.lines}`));
 });
 
 server.tool('list_used_files', 'Every photo used in an edition: page, frame, file name, full path, Lightroom id, effective ppi, tone. Use it to find files in Finder or Lightroom, or export parts filelist/originals to write them to disk.', { project: P, edition: E }, async (a) => {
@@ -632,7 +670,7 @@ server.tool('set_text_style', 'Create or change a text style of an edition. styl
 });
 
 server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos and layout (a title on a photo, rotated text, a label anywhere); they stay when the layout changes. add returns the index; update moves or resizes (x, y, w, h as fractions 0–1 of the page, spread or whole cover canvas), rotates (angle in degrees, clockwise) and sets text and style overrides; remove deletes; list shows the boxes.', {
-  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), master: z.string().optional().describe('master page id (see master_pages)'), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
+  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), inside: z.boolean().optional().describe('inside of a softcover (U2 left, U3 right; second page of the cover PDF)'), master: z.string().optional().describe('master page id (see master_pages)'), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
   x: z.number().min(-0.5).max(1.5).optional(), y: z.number().min(-0.5).max(1.5).optional(), w: z.number().min(0.01).max(1.5).optional(), h: z.number().min(0.01).max(1.5).optional(),
   angle: z.number().min(-360).max(360).optional(), value: z.string().max(5000).optional(), role: z.enum(['title', 'cover', 'caption', 'body', 'chapter', 'back']).optional(),
   size: z.number().min(4).max(400).optional(), color: z.string().optional(), family: z.string().optional(), weight: z.number().min(100).max(900).optional(), italic: z.boolean().optional(),
@@ -640,13 +678,13 @@ server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos 
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
-  if (!a.cover && !a.master && a.page == null) throw new Error('page, cover or master needed');
-  const target = a.master ? { master: a.master } : a.cover ? { cover: true } : { page: a.page };
+  if (!a.cover && !a.inside && !a.master && a.page == null) throw new Error('page, cover or master needed');
+  const target = a.master ? { master: a.master } : a.inside ? { inside: true } : a.cover ? { cover: true } : { page: a.page };
   const style = {}; for (const k of ['size', 'color', 'family', 'weight', 'italic', 'align', 'opacity', 'caps', 'tracking', 'leading']) if (a[k] != null) style[k] = a[k];
   if (a.action === 'list') {
     const pr = await call(`/api/project/${pid}`);
     const e = pr.editions.find((x) => x.id === eid);
-    return text(JSON.stringify((a.master ? (e.masters || []).find((m) => m.id === a.master)?.boxes : a.cover ? e.coverDesign?.boxes : e.pages[a.page]?.boxes) || [], null, 1));
+    return text(JSON.stringify((a.master ? (e.masters || []).find((m) => m.id === a.master)?.boxes : a.inside ? e.coverInside?.boxes : a.cover ? e.coverDesign?.boxes : e.pages[a.page]?.boxes) || [], null, 1));
   }
   if (a.action === 'remove') return text(await op(pid, 'removeTextBox', { edition: eid, target, index: a.index }));
   let index = a.index;
@@ -658,19 +696,19 @@ server.tool('text_boxes', 'Free text boxes on a page or the cover: above photos 
 });
 
 server.tool('shapes', 'Lines and colour areas on a page, the cover or a master page: rect, ellipse or line, behind the photos (default) or in front (front: true). x, y, w, h are fractions 0–1 of the page, spread, cover canvas or master page; angle in degrees clockwise; sw = stroke or line width in mm; colours as #rrggbb.', {
-  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), master: z.string().optional(), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
+  project: P, edition: E, page: PAGE.optional(), cover: z.boolean().optional(), inside: z.boolean().optional().describe('inside of a softcover (U2 left, U3 right; second page of the cover PDF)'), master: z.string().optional(), action: z.enum(['add', 'update', 'remove', 'list']), index: z.number().int().optional(),
   type: z.enum(['rect', 'ellipse', 'line']).optional(), x: z.number().min(-0.5).max(1.5).optional(), y: z.number().min(-0.5).max(1.5).optional(), w: z.number().min(0.002).max(1.5).optional(), h: z.number().min(0.002).max(1.5).optional(),
   angle: z.number().min(-360).max(360).optional(), fill: z.string().optional(), stroke: z.string().optional(), sw: z.number().min(0).max(20).optional(), opacity: z.number().min(0.05).max(1).optional(), front: z.boolean().optional(),
 }, async (a) => {
   const pid = await projectId(a.project);
   const eid = await editionId(pid, a.edition);
-  const target = a.master ? { master: a.master } : a.cover ? { cover: true } : a.page != null ? { page: a.page } : null;
+  const target = a.master ? { master: a.master } : a.inside ? { inside: true } : a.cover ? { cover: true } : a.page != null ? { page: a.page } : null;
   if (!target) throw new Error('page, cover or master needed');
   const patch = {}; for (const k of ['type', 'x', 'y', 'w', 'h', 'angle', 'fill', 'stroke', 'sw', 'opacity', 'front']) if (a[k] != null) patch[k] = a[k];
   if (a.action === 'list') {
     const pr = await call(`/api/project/${pid}`);
     const e = pr.editions.find((x) => x.id === eid);
-    const holder = a.master ? (e.masters || []).find((m) => m.id === a.master) : a.cover ? e.coverDesign : e.pages[a.page];
+    const holder = a.master ? (e.masters || []).find((m) => m.id === a.master) : a.inside ? e.coverInside : a.cover ? e.coverDesign : e.pages[a.page];
     return text(JSON.stringify(holder?.shapes || [], null, 1));
   }
   if (a.action === 'add') return text(JSON.stringify({ index: await op(pid, 'addShape', { edition: eid, target, init: patch }) }));

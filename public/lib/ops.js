@@ -27,6 +27,7 @@ export function addEdition(project, opts = {}) {
     if (src) {
       ed.pages = structuredClone(src.pages).map((p) => ({ ...p, id: rid() }));
       ed.coverDesign = structuredClone(src.coverDesign);
+      if (src.coverInside) ed.coverInside = structuredClone(src.coverInside);
       for (const k of ['margin', 'gutter', 'gap', 'font', 'bg', 'ppi']) ed[k] = src[k];
       if (src.wholePhotos != null) ed.wholePhotos = src.wholePhotos;
       // Colour settings only carry over when both printers want the same colour space.
@@ -82,7 +83,7 @@ export function updateEdition(project, edId, patch) {
     'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'wholePhotos', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart'];
   for (const k of allowed) if (k in patch && !['provider', 'format'].includes(k)) ed[k] = patch[k];
   if (ed.wholePhotos != null) ed.wholePhotos = !!ed.wholePhotos;
-  if (ed.quality != null && !['standard', 'compact'].includes(ed.quality)) ed.quality = 'standard';
+  if (ed.quality != null && !['standard', 'compact', 'light'].includes(ed.quality)) ed.quality = 'standard';
   normalize(ed);
   return ed;
 }
@@ -388,6 +389,7 @@ export function autoFill(project, edId, items, opts = {}) {
   // Time gaps only make sense when the photos run in time order.
   if (opts.order && opts.order !== 'time' && opts.breakOnGaps == null) opts = { ...opts, breakOnGaps: false };
   if (opts.style === 'monograph') { const r = monographFill(ed, items, opts, pageAspect); r.added = opts.pad ? padToStep(ed) : 0; return r; }
+  if (opts.style === 'yearbook') { const r = yearbookFill(ed, items, opts); r.added = opts.pad ? padToStep(ed) : 0; return r; }
   let cur = [], last = null;
   const flush = () => { if (cur.length) out.push(newPage('auto', cur.map((k) => ({ key: k })))); cur = []; };
   let chap = null;
@@ -503,6 +505,66 @@ function chapterPage(it, mode, lang) {
 
 // Photo-book sequence: one photo per page, the best ones full bleed, every few pages a small
 // "breathing" photo. With rightHand, photos only sit on right pages and the left page stays white.
+// Year book: whole photos in time order, almost always one per page. On every spread one photo is as
+// large as the page allows and the other one stands in a white frame; the side changes. Two photos of
+// the same moment share a page now and then, and wide photos (drone, panorama) run across both pages.
+// The numbers come from measuring two printed year books (488 and 392 pages).
+const BIG_LEFT = [true, true, false, true, false];
+function yearbookFill(ed, items, opts) {
+  const out = [];
+  const start = opts.replace ? 0 : opts.at != null ? Math.max(0, Math.min(opts.at, ed.pages.length)) : ed.pages.length;
+  const landscapePage = ed.w > ed.h;
+  const pairs = opts.pairs ?? landscapePage;
+  const panoramas = opts.panoramas !== false;
+  const panoEvery = opts.panoramaEvery ?? 24;
+  const t = (it) => (it.time ? Date.parse(it.time) : NaN);
+  const asp = (it) => (it.w && it.h ? it.w / it.h : 1.5);
+  const wide = (it) => asp(it) >= 1.7 || (asp(it) > 1.2 && /(^|_)DJI_/.test(it.name || ''));
+  const left = () => (start + out.length) % 2 === 1;
+  const list = [...items];
+  let lastPair = -9, lastPano = -Infinity, chap = null, bigBefore = false, counts = { single: 0, pairs: 0, panoramas: 0 };
+  const single = (it) => {
+    const spread = Math.floor((start + out.length + 1) / 2);
+    const big = left() ? BIG_LEFT[spread % BIG_LEFT.length] : out.length ? !bigBefore : !BIG_LEFT[spread % BIG_LEFT.length];
+    out.push(newPage(big ? 'gross' : 'gerahmt', [{ key: it.key }]));
+    bigBefore = big; counts.single++;
+  };
+  const pano = (it) => { out.push(newPage('dps-voll', [{ key: it.key }]), newPage('leer', [])); lastPano = out.length; bigBefore = false; counts.panoramas++; };
+  while (list.length) {
+    const it = list.shift();
+    if (opts.chapters) {
+      const key = chapterKey(it, opts.chapters);
+      if (key && key !== chap) {
+        chap = key;
+        if (left()) out.push(newPage('leer', [])); // chapters open on a right page
+        out.push(chapterPage(it, opts.chapters, opts.lang || 'de')); bigBefore = false;
+      }
+    }
+    if (panoramas && wide(it) && out.length - lastPano >= panoEvery) {
+      if (left()) { pano(it); continue; }
+      // A double page starts on the left: the next photo of the same outing goes first.
+      if (list.length && Math.abs(t(list[0]) - t(it)) < 6 * 3600e3) { single(list.shift()); pano(it); continue; }
+    }
+    const nx = list[0];
+    if (pairs && nx && out.length - lastPair >= 3 && (asp(it) < 1) === (asp(nx) < 1) && !wide(it) && !wide(nx)) {
+      const gap = Math.abs(t(nx) - t(it)) / 60e3;
+      // Two portraits fill a landscape page well; two landscapes only when they show one moment.
+      const across = (asp(it) < 1) === landscapePage;
+      if (gap <= (across ? 20 : 2) && (across || out.length - lastPair >= 8)) {
+        list.shift();
+        out.push(newPage('paar', [{ key: it.key }, { key: nx.key }]));
+        lastPair = out.length; bigBefore = false; counts.pairs++;
+        continue;
+      }
+    }
+    single(it);
+  }
+  if (opts.replace) ed.pages = out;
+  else ed.pages.splice(start, 0, ...out);
+  normalize(ed);
+  return { pages: out.length, ...counts };
+}
+
 function monographFill(ed, items, opts, pageAspect) {
   const hi = opts.highlightRating ?? 5;
   const out = [];
@@ -559,6 +621,7 @@ export function setCover(project, edId, patch) {
   if (patch.slot != null) { c.slots[patch.slot] = patch.key ? { key: patch.key, ...(patch.extra || {}) } : null; }
   if (patch.texts) c.texts = patch.texts;
   if (patch.bg) c.bg = patch.bg;
+  if (patch.insideBg) (ed.coverInside ||= {}).bg = patch.insideBg;
   if ('bgGraphic' in patch) { if (patch.bgGraphic) c.bgGraphic = patch.bgGraphic; else delete c.bgGraphic; }
   if ('barcode' in patch) { if (patch.barcode) c.barcode = { ...(c.barcode || {}), ...patch.barcode }; else delete c.barcode; }
 }
@@ -595,8 +658,8 @@ export function applyStylePreset(project, edId, presetId) {
 // value, style (id or null) and any style key (null removes the override).
 export function setTextProps(project, edId, target, index, patch) {
   const ed = getEdition(project, edId);
-  const key = target.box || target.master ? 'boxes' : 'texts';
-  const arr = target.master ? (masterById(ed, target.master).boxes ||= []) : target.cover ? (ed.coverDesign[key] ||= []) : (ed.pages[pageOwner(ed, target.page).owner][key] ||= []);
+  const key = target.box || target.master || target.inside ? 'boxes' : 'texts';
+  const arr = target.master ? (masterById(ed, target.master).boxes ||= []) : target.inside ? ((ed.coverInside ||= {}).boxes ||= []) : target.cover ? (ed.coverDesign[key] ||= []) : (ed.pages[pageOwner(ed, target.page).owner][key] ||= []);
   if (target.box && !arr[index]) throw Object.assign(new Error(`no text box ${index}`), { status: 400 });
   const cur = { ...(arr[index] || { value: '' }) };
   for (const k of ['value', 'style', ...STYLE_KEYS]) {
@@ -918,7 +981,7 @@ function pickItems(h, items) {
 }
 function alignSpace(project, edId, target) {
   const ed = getEdition(project, edId), h = holderOf(project, edId, target);
-  if (target?.cover) { const cs = coverSpec(ed); return { ed, h, W: cs.W, H: cs.H, cs }; }
+  if (target?.cover || target?.inside) { const cs = coverSpec(ed); return { ed, h, W: cs.W, H: cs.H, cs }; }
   return { ed, h, W: !target?.master && isSpreadPage(h) ? 2 * ed.w : ed.w, H: ed.h, cs: null };
 }
 function refBox(sp, list, ref) {
@@ -1038,6 +1101,7 @@ export function addFreeImages(project, edId, page, keys, at = {}, aspectOf = () 
 function holderOf(project, edId, target) {
   const ed = getEdition(project, edId);
   if (target?.master) return masterById(ed, target.master);
+  if (target?.inside) return (ed.coverInside ||= {});
   if (target?.cover) return (ed.coverDesign ||= {});
   const p = ed.pages[pageOwner(ed, Number(target?.page)).owner];
   if (!p) throw Object.assign(new Error(`no page ${target?.page}`), { status: 400 });
