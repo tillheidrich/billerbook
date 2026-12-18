@@ -1408,6 +1408,42 @@ function sel(options, value, onChange) {
   return s;
 }
 
+// Where projects, print files and finished PDFs are kept, each with its own folder if wanted.
+function storageModal(force = false) {
+  modal((close) => {
+    const box = h('div', { class: 'storage' }, '…');
+    const gb = (n) => (n == null ? '' : t('storageFree', { n: (n / 1e9).toFixed(n > 1e11 ? 0 : 1) }));
+    const row = (key, title, hint, l, change) => h('div', { class: 'storage-row' },
+      h('div', { class: 'row between' }, h('b', {}, title), h('span', { class: 'muted num' }, l.available ? gb(l.free) : h('span', { style: { color: 'var(--error)' } }, t('storageAway')))),
+      h('code', { title: l.path }, l.path),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn small', onclick: async () => { try { const d = await pickPath('folder', title); if (d) await change(d); } catch (e) { toast(e.message); } } }, t('storageChange')),
+        h('button', { class: 'btn small', onclick: () => (window.billerbook?.reveal ? window.billerbook.reveal(l.path) : api('/api/reveal', { body: { path: l.path } })) }, t('reveal')),
+        l.own ? h('button', { class: 'btn small', onclick: () => change(null) }, t('storageStandard')) : null),
+      h('small', { class: 'muted' }, hint));
+    const draw = async () => {
+      const l = await api('/api/locations');
+      const place = (which) => async (d) => { try { await api('/api/locations', { body: { which, path: d } }); toast(t('storageSaved')); await draw(); } catch (e) { toast(e.message); } };
+      const work = async (d) => {
+        try {
+          if (S.pendingSave) await save();
+          const r = await api('/api/work-folder', { body: { path: d } });
+          if (S.sys) S.sys.workFolder = r.workFolder;
+          toast(t('workFolderDone', { n: r.copied }));
+          if (S.project) await openProject(S.project.id);
+          await draw();
+        } catch (e) { toast(e.message); }
+      };
+      box.innerHTML = '';
+      box.append(row('projects', t('storageProjects'), t('storageProjectsHint'), l.projects, work),
+        row('print', t('storagePrint'), t('storagePrintHint'), l.print, place('print')),
+        row('exports', t('storageExports'), t('storageExportsHint'), l.exports, place('exports')));
+    };
+    draw().catch((e) => { box.textContent = e.message; });
+    return [h('h2', {}, t('storage')), box, h('div', { class: 'foot' }, h('button', { class: 'btn primary', onclick: () => { close(); if (force) projectsModal(force); } }, t('close')))];
+  }, { wide: true });
+}
+
 function projectsModal(force = false) {
   modal((close) => {
     const list = h('div', { class: 'list' }, '…');
@@ -1426,14 +1462,7 @@ function projectsModal(force = false) {
       h('label', { class: 'field' }, h('span', {}, t('projectName')), h('input', { class: 'input', placeholder: t('projectPlaceholder'), oninput: (ev) => { st.name = ev.target.value; } })),
       pathField(t('folders'), '', { onChange: (v) => { st.folder = v; } }),
       h('small', { class: 'muted' }, `${t('lightroom')}: ${t('sources')} →`),
-      pathField(t('workFolder'), S.sys?.workFolder || '', { hint: t('workFolderHint'), onChange: async (v) => {
-        try {
-          if (S.pendingSave) await save();
-          const r = await api('/api/work-folder', { body: { path: v || null } });
-          S.sys.workFolder = r.workFolder; toast(t('workFolderDone', { n: r.copied })); close();
-          if (S.project) await openProject(S.project.id); else projectsModal(force);
-        } catch (e) { toast(e.message); }
-      } }),
+      h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: () => { close(); storageModal(force); } }, `${t('storage')}…`)),
       h('div', { class: 'foot' }, !force ? h('button', { class: 'btn', onclick: close }, t('cancel')) : null,
         h('button', { class: 'btn primary', onclick: async () => {
           const p = await api('/api/projects', { body: { name: st.name || 'Photo book', folder: st.folder || undefined } });
@@ -2097,6 +2126,8 @@ function helpModal() {
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { close(); connectModal(); } }, `${t('connectAi')}…`)), h('pre', { class: 'code' }, cfg),
     h('div', { class: 'row' }, h('span', { class: 'muted' }, t('language')), sel([['de', 'Deutsch'], ['en', 'English']], getLang(), (v) => { setLang(v); document.documentElement.lang = v; renderAll(); close(); helpModal(); })),
     h('div', { class: 'row' }, h('span', { class: 'muted' }, t('theme')), sel([['system', t('themeSystem')], ['light', t('themeLight')], ['dark', t('themeDark')]], getTheme(), (v) => setTheme(v))),
+    h('h2', { style: { fontSize: '14px' } }, t('storage')), h('p', { class: 'muted', style: { margin: 0 } }, t('storageText')),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { close(); storageModal(); } }, `${t('storage')}…`)),
     h('h2', { style: { fontSize: '14px' } }, t('logTitle')), h('p', { class: 'muted', style: { margin: 0 } }, t('logText')),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { close(); logModal(); } }, t('logShow'))),
     h('div', { class: 'foot' }, h('button', { class: 'btn', onclick: close }, t('close'))),

@@ -414,3 +414,7 @@ img.bgthumb{width:48px;height:32px;object-fit:cover;border-radius:3px}
 .shape .rz, .shape .rot { position: absolute; display: grid; z-index: 4; }
 .shape .rz { right: -6px; bottom: -6px; width: 12px; height: 12px; border-radius: 2px; background: var(--safelight); cursor: nwse-resize; }
 .shape .rot { left: 50%; top: -26px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; place-items: center; font-size: 12px; background: var(--ink-2); color: var(--text-1); border: 1px solid var(--line); cursor: grab; }
+
+.storage{display:grid;gap:14px}
+.storage-row{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:10px}
+.storage-row code{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

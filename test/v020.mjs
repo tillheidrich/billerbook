@@ -45,6 +45,19 @@ assert.ok(fs.existsSync(path.join(tmp, 'data', 'projects', `${p.id}.json`)), 'th
 assert.equal((await api('/api/system')).exports, path.join(work, 'exports'));
 assert.equal(JSON.parse(fs.readFileSync(path.join(tmp, 'data', 'settings.json'), 'utf8')).workFolder, work);
 
+// Print files and exports with a folder of their own.
+let loc = await api('/api/locations');
+assert.equal(loc.exports.path, path.join(work, 'exports')); assert.equal(loc.exports.own, false); assert.ok(loc.projects.free > 0);
+assert.equal((await api('/api/locations', { which: 'exports', path: path.join(tmp, 'nope', 'x') })).status, 400);
+assert.equal((await api('/api/locations', { which: 'other', path: tmp })).status, 400);
+loc = await api('/api/locations', { which: 'exports', path: path.join(tmp, 'pdfs') });
+assert.equal(loc.exports.own, true); assert.equal((await api('/api/system')).exports, path.join(tmp, 'pdfs'));
+fs.rmSync(path.join(tmp, 'pdfs'), { recursive: true });
+assert.equal((await api('/api/system')).exports, null, 'gone, and not silently created again');
+assert.equal((await api('/api/locations', { which: 'exports', path: null })).exports.path, path.join(work, 'exports'));
+assert.equal((await api('/api/locations', { which: 'print', path: path.join(tmp, 'print') })).print.path, path.join(tmp, 'print'));
+await api('/api/locations', { which: 'print', path: null });
+
 // Drive gone: a clear error and no empty folder; back again: everything is there.
 fs.renameSync(path.join(tmp, 'ssd'), path.join(tmp, 'ssd-away'));
 assert.equal((await api('/api/projects')).status, 503);

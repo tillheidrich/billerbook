@@ -629,9 +629,10 @@ server.tool('export_from_lightroom', 'Let Lightroom Classic render the print fil
   }
 });
 
-server.tool('work_folder', 'Where Billerbook keeps projects, print files from Lightroom and exports. Without path: show it. With path: copy all projects into that folder (e.g. on an external drive) and work there from now on; the old folder is kept as a backup. path "standard" goes back to the folders on this computer.', { path: z.string().optional() }, async (a) => {
+server.tool('work_folder', 'Where Billerbook keeps projects, print files from Lightroom and exports. Without path: show it. With path: copy all projects into that folder (e.g. on an external drive) and work there from now on; the old folder is kept as a backup. path "standard" goes back to the folders on this computer. what: "print" or "exports" gives only the print files or the finished PDFs a folder of their own.', { path: z.string().optional(), what: z.enum(['everything', 'print', 'exports']).default('everything') }, async (a) => {
   if (remote) remoteOnly('work_folder');
-  if (a.path == null) { const s = await call('/api/system'); return text({ workFolder: s.workFolder, available: !s.workMissing, exports: s.exports }); }
+  if (a.path == null) return text(await call('/api/locations'));
+  if (a.what !== 'everything') return text(await call('/api/locations', { body: { which: a.what, path: a.path === 'standard' ? null : a.path } }));
   return text(await call('/api/work-folder', { body: { path: a.path === 'standard' ? null : a.path } }));
 });
 

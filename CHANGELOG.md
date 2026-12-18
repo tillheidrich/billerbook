@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.1 – 18 Dec 2026
+
+- **Storage window:** choose where projects, print files from Lightroom and finished PDFs are kept, each with its own folder if you like. It shows the free space and says when a drive is not connected (Projects window or Help). MCP: `work_folder` with `what`.
+- PDF: exact JPEG quality per edition (`jpegQuality`, MCP `update_edition`) when a shop has an upload limit.
+
 ## 0.20.0 – 18 Dec 2026
 
 - **Year book layout:** automatic layout in the style of a classic family year book. Whole photos in time order, one per page; on each spread one photo as large as the page allows and one in a white frame, the side changes. Two photos of one moment share a page now and then, drone and panorama photos run across both pages. Measured from two printed books. New page layouts "whole photo, as large as possible", "whole photo in a white frame" and "two whole photos". MCP: `auto_layout` with `style: "yearbook"`.

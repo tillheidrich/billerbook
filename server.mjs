@@ -15,7 +15,7 @@ import { openLog, writeLog, readLog, logFile } from './lib/log.mjs';
 import { LAYOUT_ORDER, COVER_ORDER, coverFrames, insideOf, pageOwner, buildFrames, suggestLayouts, appendBoxes } from './public/lib/layouts.js';
 import { findProvider, profileFromEdition } from './public/lib/providers.js';
 import { placement, spineOf, coverSpec, luminance } from './public/lib/geometry.js';
-import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, contentDir, exportRoot, setWorkFolder, workFolder, workMissing, DATA } from './lib/store.mjs';
+import { listProjects, loadProject, saveProject, createProject, buildPool, dropPool, thumbnail, uploadDir, focalProgress, lrExportFolder, contentDir, exportRoot, setWorkFolder, locations, setPlace, workFolder, workMissing, DATA } from './lib/store.mjs';
 import { listCollections, readLightroomBook, bookToPages } from './lib/catalog.mjs';
 import { exportInterior, exportCover } from './lib/pdf.mjs';
 import { renderSpread, renderCover, renderPage } from './lib/preview.mjs';
@@ -539,6 +539,13 @@ async function route(req, res) {
     return json(res, { ok: true });
   }
   if (p === '/api/log') return json(res, { file: logFile(), version: PKG.version, system: `${os.type()} ${os.release()} ${os.arch()}`, lines: readLog(Number(url.searchParams.get('lines')) || 300) });
+  if (p === '/api/locations' && req.method === 'GET') return json(res, await locations());
+  if (p === '/api/locations' && req.method === 'POST') {
+    const b = await body(req);
+    const r = await setPlace(b?.which, b?.path || null);
+    log(`storage: ${b.which} -> ${r[b.which].path}`);
+    return json(res, r);
+  }
   // Where projects, print files and exports live; null = the standard folders on this computer.
   if (p === '/api/work-folder' && req.method === 'POST') {
     const b = await body(req);
@@ -550,7 +557,7 @@ async function route(req, res) {
   }
   if (p === '/api/system') {
     return json(res, {
-      app: 'Billerbook', version: PKG.version, platform: process.platform, data: DATA, workFolder: workFolder(), workMissing: workMissing(), exports: workMissing() ? null : exportRoot(), node: process.version, mcp: mcpConfig(),
+      app: 'Billerbook', version: PKG.version, platform: process.platform, data: DATA, workFolder: workFolder(), workMissing: workMissing(), exports: await locations().then((l) => (l.exports.available ? l.exports.path : null)), node: process.version, mcp: mcpConfig(),
       icc: printProfiles(), iccDefault: defaultPrintProfile(),
       providers: providers(), layouts: LAYOUT_ORDER, coverLayouts: COVER_ORDER,
     });
