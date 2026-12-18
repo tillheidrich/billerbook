@@ -357,7 +357,7 @@ server.tool('add_edition', 'Add an edition (another version of the same book, e.
   return text({ id: ed.id, name: ed.name, pages: ed.pages.length });
 });
 
-server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), pageNumberFrom / pageNumberTo (physical pages that carry a number), pageNumberStart (number shown on pageNumberFrom), layoutGrid {cols, rows, gap} (snap grid for free layouts), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
+server.tool('update_edition', 'Change edition settings: format, spine width (mm, from the print shop), margins, gutter, gap, ppi, colorMode (cmyk|rgb), icc (path), font (sans|serif), bg, pageNumbers (none|outer|center|top-outer|top-center), pageNumberFrom / pageNumberTo (physical pages that carry a number), pageNumberStart (number shown on pageNumberFrom), layoutGrid {cols, rows, gap} (snap grid for free layouts), wholePhotos (true = portrait photos in landscape frames and landscape photos in portrait frames are shown whole instead of cropped; default for new editions), sharpen (none|low|standard|high), quality (standard = JPEG 92 | compact = JPEG 85, smaller PDF). Without icc, CMYK exports use the first print profile on this computer (preflight says which).', {
   project: P, edition: E, settings: z.record(z.string(), z.any()),
 }, async (a) => {
   if (remote && 'icc' in a.settings) remoteOnly('icc');
@@ -464,6 +464,13 @@ server.tool('place_images', 'Place images on a page. With slot: into that frame.
   else if (a.mode === 'background') await op(pid, 'setPageProps', { edition: eid, page: a.page, patch: { bgPhoto: { key: a.keys[0], opacity: 1 } } });
   else await op(pid, 'addImages', { edition: eid, page: a.page, keys: a.keys });
   return text('ok');
+});
+
+server.tool('set_photo_dates', 'Give photos their real capture date in this project, e.g. film scans that carry the date of the scan. Pool order, auto_layout and date captions then use it. Files and the Lightroom catalog are not changed. null removes the date again.', {
+  project: P, dates: z.record(z.string(), z.string().nullable()).describe('image key -> "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM:SS"'),
+}, async (a) => {
+  const pid = await projectId(a.project);
+  return text(await op(pid, 'setPhotoDates', { dates: a.dates }));
 });
 
 server.tool('adjust_image', 'Crop and cell settings for one frame (cell padding, rounded or round frame, photo border, like Lightroom\'s Cell panel; all = page|edition applies those to every photo). Crop control: zoom ≥ 1, ox/oy from -1 (left/top) to 1 (right/bottom), fit fill|contain, aspect = crop ratio like Lightroom (1 = square, 0.8 = 4:5, 1.5 = 3:2, 0 = the photo\'s own). Layouts that follow the photos (auto, plate) shape the frame to that ratio.', {

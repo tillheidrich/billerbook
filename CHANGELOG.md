@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.19.0 – 18 Dec 2026
+
+Tested with a real yearbook: 617 photos from Lightroom Classic 16, 218 pages, hardcover landscape and softcover portrait.
+
+- **Portrait photos stay whole in a landscape book, landscape photos in a portrait book.** They are no longer cropped to the other orientation, also when you copy an edition or change its format. "Fill" or your own crop on a photo wins. Switch per edition in its settings; editions made before 0.19 keep their look.
+- **Real dates for film scans:** MCP tool `set_photo_dates` gives scans their capture date, so they land in the right place in the book. Only in Billerbook; files and catalog stay untouched. 56 tools.
+
+Fixes
+- **Lightroom Classic 16:** Billerbook reads its new preview files. Pages show your Lightroom edits at once; before, every photo was decoded from the RAW file and pages stayed white for minutes.
+- **Portrait photos from Lightroom** were treated as landscape and looked stretched. Their size now follows the rotation in Lightroom.
+- A photo edited in Lightroom gets a new thumbnail. Photos added to a collection while Lightroom is open are found.
+- Without Lightroom previews each RAW file is decoded once for all sizes, and the page on screen comes first.
+- **Lightroom plug-in:** "attempt to index local 'coll' (a nil value)" when several books exist. Collections are created one after the other and checked; unchanged books are not written again, a failed sync no longer counts as done, editions without photos get no empty collection.
+- The export button no longer slides out of the window with many editions or a narrow window.
+- A whole photo that touches the page edge now runs into the bleed in the print PDF.
+- WIRmachenDRUCK softcover: the spine estimate was about twice too thick (0.047 mm per page at 115 g/m², from order confirmations).
+
+Tests: `test/lrpreviews.mjs`, `test/wholephotos.mjs`.
+
 ## 0.18.1 – 14 Dec 2026
 
 - **Align like InDesign:** photos, text boxes and shapes can be aligned and distributed, also mixed (Shift-click), on pages, the cover and master pages. "Align to" chooses the reference: Automatic (one item to the margins, several to each other), Selection, Margins, Page or Spread. On a spread, Margins and Page mean the half the item sits on, so a photo can be centred on the left or right page instead of on the gutter; on the cover, Page means the panel (back, spine, front).

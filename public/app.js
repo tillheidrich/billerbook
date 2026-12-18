@@ -36,7 +36,23 @@ const h = (tag, attrs = {}, ...kids) => {
   return el;
 };
 const ed = () => S.project.editions[S.ed];
-const thumb = (key, s = 400) => `/api/thumb?p=${S.project.id}&k=${encodeURIComponent(key)}&s=${s}`;
+const thumb = (key, s = 400) => {
+  const rev = S.poolMap.get(key)?.rev; // changes when the photo was edited in Lightroom
+  return `/api/thumb?p=${S.project.id}&k=${encodeURIComponent(key)}&s=${s}${rev ? `&v=${rev}` : ''}`;
+};
+// Photos on the page: the small version (the page strip has it already) until the large one is loaded.
+const loadedLarge = new Set();
+function pageImg(slot, size) {
+  const large = thumbOf(slot, size);
+  if (loadedLarge.has(large)) return h('img', { src: large, alt: '', draggable: 'false' });
+  const img = h('img', { src: thumbOf(slot, 200), alt: '', draggable: 'false', fetchpriority: 'high', class: 'loading' });
+  const pre = new Image();
+  pre.fetchPriority = 'high';
+  pre.onload = () => { loadedLarge.add(large); img.src = large; img.classList.remove('loading'); };
+  pre.onerror = () => img.classList.remove('loading');
+  pre.src = large;
+  return img;
+}
 // Thumbnail as it will print: with the photo's tone and, in soft-proof mode, through the printer profile.
 const thumbOf = (slot, s = 400) => {
   let u = thumb(slot.key, s);
@@ -86,6 +102,7 @@ function mutate(fn, { skipRender = false } = {}) {
 }
 const mbText = (b) => (b >= 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 function changed(skipRender) {
+  for (const e of S.project.editions) ops.fitWholePhotos(S.project, e.id, aspectOf);
   S.usage = ops.usage(S.project);
   scheduleSave();
   if (!skipRender) renderAll();
@@ -217,6 +234,7 @@ function renderTop() {
     }, h('span', { class: 'dot' }), e.name, h('span', { class: 'meta num' }, t('pagesShort', { n: e.pages.length }))));
   });
   tabs.append(h('button', { class: 'ed-tab add', onclick: () => editionModal(null), title: t('newEdition') }, '+'));
+  tabs.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   const views = $('#views'); views.innerHTML = '';
   for (const v of ['pages', 'cover', 'masters', 'overview']) views.append(h('button', { role: 'tab', 'aria-selected': S.view === v, onclick: () => { S.view = v; S.sel = null; S.textSel = null; S.shapeSel = null; renderAll(); } }, t(v)));
   $('#autoBtn').textContent = t('autoFill');
@@ -291,7 +309,7 @@ function renderPoolGrid(grid) {
     const el = h('div', {
       class: `ph${S.poolSel.has(it.key) ? ' sel' : ''}${u?.get(e.id) ? ' used-here' : ''}`, draggable: 'true', title: `${it.name}${it.rating ? ` · ${'★'.repeat(it.rating)}` : ''}`,
       'data-k': it.key,
-    }, h('img', { src: thumb(it.key, 240), loading: 'lazy', alt: '' }),
+    }, h('img', { src: thumb(it.key, 240), loading: 'lazy', fetchpriority: 'low', alt: '' }),
       h('div', { class: 'ribbon' }, S.project.editions.map((x) => h('i', { class: u?.get(x.id) ? '' : 'off', style: { '--c': x.color }, title: x.name }))),
       it.rating ? h('div', { class: 'stars' }, '★'.repeat(it.rating)) : null,
       !it.hasFile ? h('div', { class: 'nofile', title: t('fNoFile') }, 'RAW') : null);
@@ -556,7 +574,7 @@ function frameEl(f, target, k, owner, { textColor = '#1a1a1a' } = {}) {
     });
   };
   if (it) {
-    img = h('img', { src: thumbOf(slot, f.w * k > 420 ? 1600 : 800), alt: '', draggable: 'false' });
+    img = pageImg(slot, f.w * k > 420 ? 1600 : 800);
     el.append(img);
     layoutImg();
     const ppi = Math.round(pl.ppi);
@@ -1473,7 +1491,7 @@ function sourcesModal() {
 const lab = (o) => (o && typeof o === 'object' ? o[getLang()] || o.en : o || '');
 const SPEC_KEYS = ['provider', 'format', 'binding', 'w', 'h', 'paper', 'bleed', 'safety', 'glue', 'interior', 'blankEnds', 'pageMin', 'pageMax', 'pageStep',
   'colourWanted', 'spineTextMin', 'cover', 'spineRule', 'profileStatus'];
-const EDIT_KEYS = ['name', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'sharpen', 'quality'];
+const EDIT_KEYS = ['name', 'wholePhotos', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'sharpen', 'quality'];
 
 async function refreshProviders() {
   const list = await api('/api/profiles');
@@ -1562,6 +1580,7 @@ function editionModal(existing) {
             h('label', { class: 'field' }, h('span', {}, t('interiorLayout')), sel([['single', t('ilSingle')], ['spreads', t('ilSpreads')]], e.interior || 'single', (v) => { e.interior = v; draw(); })),
             h('label', { class: 'field' }, h('span', {}, t('colourWanted')), h('div', { class: 'muted', style: { paddingTop: '8px' } }, e.colourWanted === 'srgb' ? 'sRGB' : 'CMYK'))),
           h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!e.blankEnds, onchange: (ev) => { e.blankEnds = ev.target.checked; } }), ' ', t('blankEnds')),
+          h('label', { class: 'check', title: t('wholePhotosHint') }, h('input', { type: 'checkbox', checked: !!e.wholePhotos, onchange: (ev) => { e.wholePhotos = ev.target.checked; } }), ' ', t('wholePhotos')),
           h('div', { class: 'muted small' }, `${t('pageRules')}: ${pagesRule || '–'}`),
           h('div', { class: 'grid3' }, num('bleed', `${t('bleed')} (mm)`), num('safety', `${t('safety')} (mm)`), num('glue', `${t('glue')} (mm)`))),
         h('div', { class: 'grid3' }, num('margin', `${t('margin')} (mm)`), num('gutter', `${t('gutter')} (mm)`), num('gap', `${t('gap')} (mm)`)),

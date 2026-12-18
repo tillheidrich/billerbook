@@ -20,7 +20,7 @@ export function addEdition(project, opts = {}) {
   const ed = {
     id: rid(), name: opts.name || 'Edition', color: EDITION_COLORS[project.editions.length % EDITION_COLORS.length],
     ...spec, spine: null, margin: 12, gutter: 6, gap: 4, ppi: 300, colorMode: spec.colourWanted === 'srgb' ? 'rgb' : 'cmyk', icc: null,
-    font: 'sans', bg: '#ffffff', pageNumbers: 'none', sharpen: 'standard', pages: [], coverDesign: { layout: 'cover-front', slots: [], texts: [] },
+    font: 'sans', bg: '#ffffff', pageNumbers: 'none', sharpen: 'standard', wholePhotos: true, pages: [], coverDesign: { layout: 'cover-front', slots: [], texts: [] },
   };
   if (opts.copyFrom) {
     const src = project.editions.find((e) => e.id === opts.copyFrom);
@@ -28,6 +28,7 @@ export function addEdition(project, opts = {}) {
       ed.pages = structuredClone(src.pages).map((p) => ({ ...p, id: rid() }));
       ed.coverDesign = structuredClone(src.coverDesign);
       for (const k of ['margin', 'gutter', 'gap', 'font', 'bg', 'ppi']) ed[k] = src[k];
+      if (src.wholePhotos != null) ed.wholePhotos = src.wholePhotos;
       // Colour settings only carry over when both printers want the same colour space.
       if ((src.colourWanted || 'cmyk') === ed.colourWanted) { ed.colorMode = src.colorMode; ed.icc = src.icc; }
       // Imported free layouts only scale proportionally. When the page shape changes,
@@ -52,7 +53,7 @@ export function convertFreePage(p) {
   else if (keys.length === 1) p.layout = covers ? 'voll' : hasText ? 'bild-text' : 'einzeln';
   else p.layout = 'auto';
   if (p.layout === 'bild-text') p.texts = [p.texts.find((t) => t?.value?.trim())];
-  p.slots = keys.map((s) => ({ key: s.key, ...(s.fit ? { fit: s.fit } : {}) }));
+  p.slots = keys.map((s) => ({ key: s.key, ...(s.fit && !s.autoFit ? { fit: s.fit } : {}) }));
   delete p.frames; delete p.spread;
 }
 
@@ -78,8 +79,9 @@ export function updateEdition(project, edId, patch) {
   }
   const allowed = ['name', 'w', 'h', 'binding', 'bleed', 'safety', 'glue', 'cover', 'spine', 'spinePerPage', 'pageStep',
     'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'color', 'pageNumbers', 'sharpen', 'quality',
-    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart'];
+    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'wholePhotos', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart'];
   for (const k of allowed) if (k in patch && !['provider', 'format'].includes(k)) ed[k] = patch[k];
+  if (ed.wholePhotos != null) ed.wholePhotos = !!ed.wholePhotos;
   if (ed.quality != null && !['standard', 'compact'].includes(ed.quality)) ed.quality = 'standard';
   normalize(ed);
   return ed;
@@ -260,6 +262,35 @@ export function updateSlot(project, edId, page, slot, patch) {
     if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
     if (v == null) delete p.slots[slot][k]; else p.slots[slot][k] = v;
   }
+  if (patch && 'fit' in patch) {
+    // "Fill" chosen by hand stays, also for a portrait photo in a landscape frame.
+    delete p.slots[slot].autoFit;
+    if (patch.fit == null && ed.wholePhotos) p.slots[slot].fit = 'fill';
+  }
+}
+
+// Portrait photos in landscape frames (and the other way round) are shown whole instead of cropped.
+// Runs after every change, so it also holds when the book changes from landscape to portrait.
+// A choice made by hand (fill, whole photo, own crop) always wins; free frames and shaped frames are left alone.
+export function fitWholePhotos(project, edId, aspectOf = () => null) {
+  const ed = getEdition(project, edId);
+  let n = 0;
+  ed.pages.forEach((p, i) => {
+    if (!p.slots?.some(Boolean) || pageOwner(ed, i).owner !== i) return;
+    const frames = !ed.wholePhotos || p.layout === 'frei' ? [] : buildFrames(ed, i, aspectOf, { boxes: false });
+    p.slots.forEach((s, k) => {
+      if (!s) return;
+      const f = frames.find((x) => (x.kind || 'image') === 'image' && x.slot === k);
+      const own = (s.fit && !s.autoFit) || s.zoom > 1 || s.ox != null || s.oy != null || s.aspect || s.shape;
+      const a = aspectOf(s.key);
+      if (f && a && !own && p.layout !== 'frei') {
+        const fa = f.w / f.h;
+        if ((a < 0.95 && fa > 1.05) || (a > 1.05 && fa < 0.95)) { s.fit = 'contain'; s.autoFit = true; n++; return; }
+      }
+      if (s.autoFit && (a || own || !ed.wholePhotos) && p.layout !== 'frei') { delete s.fit; delete s.autoFit; }
+    });
+  });
+  return n;
 }
 
 // The cell settings of one photo for every photo of the page or of the whole edition.
@@ -306,6 +337,22 @@ export function makeFullBleed(project, edId, page, slot) {
   if (rest.length) ed.pages.splice(own + 1, 0, newPage('auto', rest));
   normalize(ed);
   return { movedToNextPage: rest.length };
+}
+
+// Own capture dates: film scans carry the date of the scan. Only Billerbook uses them, files and catalog stay as they are.
+// times: { key: 'YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM:SS', or null to go back to the photo's own date }
+export function setPhotoDates(project, times = {}) {
+  const own = { ...(project.photoDates || {}) };
+  let n = 0;
+  for (const [k, v] of Object.entries(times || {})) {
+    if (!/^(lr|f|c1):/.test(k)) throw new Error(`not a photo key: ${String(k).slice(0, 60)}`);
+    if (v == null || v === '') { delete own[k]; n++; continue; }
+    const m = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2}(?::\d{2})?))?$/.exec(String(v));
+    if (!m || Number.isNaN(Date.parse(m[1]))) throw new Error(`date must look like 2026-03-28 or 2026-03-28T14:30:00: ${String(v).slice(0, 40)}`);
+    own[k] = `${m[1]}T${m[2] ? (m[2].length === 5 ? `${m[2]}:00` : m[2]) : '12:00:00'}`; n++;
+  }
+  if (Object.keys(own).length) project.photoDates = own; else delete project.photoDates;
+  return { changed: n };
 }
 
 // ---------- Auto fill ----------

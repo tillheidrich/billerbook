@@ -54,7 +54,7 @@ export const PROVIDERS = [
       hardcover: { status: 'verified', bleed: 3, safety: 5, glue: 7, interior: 'single', blankEnds: false, pages: { min: null, max: null, step: 2 }, colour: 'cmyk',
         cover: { mode: 'spread', wrap: 15, overW: 5, overH: 2.5, joint: 0, hinge: 7 }, spine: { type: 'printer', perPage: 0.065 } },
       softcover: { status: 'verified', bleed: 3, safety: 5, glue: 5, interior: 'single', blankEnds: false, pages: { min: null, max: null, step: 2 }, colour: 'cmyk',
-        cover: { mode: 'spread', wrap: 3, overW: 0, overH: 0, joint: 0, hinge: 0 }, spine: { type: 'printer', perPage: 0.092 } },
+        cover: { mode: 'spread', wrap: 3, overW: 0, overH: 0, joint: 0, hinge: 0 }, spine: { type: 'printer', perPage: 0.047 } }, // order confirmations 2024/2025, 115 g: 396 pages = 19 mm, 392 = 18 mm
     },
     formats: [
       { id: 'hc-a4-quer', binding: 'hardcover', w: 297, h: 210, label: lbl('Hardcover A4 landscape', 'Hardcover A4 quer') },

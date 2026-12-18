@@ -68,7 +68,7 @@
 html, body { height: 100%; margin: 0; }
 body {
   background: var(--ink-0); color: var(--text-1); font: 13px/1.45 var(--font);
-  display: grid; grid-template-rows: 48px 1fr auto; overflow: hidden;
+  display: grid; grid-template-rows: 48px 1fr auto; grid-template-columns: minmax(0, 1fr); overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -86,9 +86,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .brand svg rect:first-child { fill: var(--safelight); }
 .brand svg rect:last-child { fill: var(--text-2); }
 .brand span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.editions { display: flex; gap: var(--s1); align-items: center; min-width: 0; overflow-x: auto; }
+.editions { display: flex; gap: var(--s1); align-items: center; flex: 0 30 auto; min-width: 150px; overflow-x: auto; scrollbar-width: none; }
+.editions::-webkit-scrollbar { display: none; }
 .ed-tab {
-  display: flex; align-items: center; gap: var(--s2); padding: 5px var(--s3); border-radius: 999px; border: 1px solid transparent;
+  flex: none; display: flex; align-items: center; gap: var(--s2); padding: 5px var(--s3); border-radius: 999px; border: 1px solid transparent;
   background: none; cursor: pointer; color: var(--text-2); white-space: nowrap; transition: background var(--t-fast);
 }
 .ed-tab:hover { background: var(--ink-2); color: var(--text-1); }
@@ -96,6 +97,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .ed-tab .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
 .ed-tab .meta { color: var(--text-3); font-size: 11px; }
 .ed-tab.add { color: var(--text-3); }
+.top .seg, .top .top-actions { flex: none; }
+.top .brand { min-width: 60px; flex: 0 1 auto; }
 .seg { display: inline-flex; background: var(--ink-2); border-radius: var(--r); padding: 2px; }
 .seg button { border: 0; background: none; padding: 4px 12px; border-radius: 4px; cursor: pointer; color: var(--text-2); }
 .seg button[aria-selected="true"] { background: var(--ink-4); color: var(--text-1); }
@@ -302,6 +305,9 @@ kbd { font: 11px var(--mono); background: var(--ink-3); border-radius: 4px; padd
 
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+/* Narrow window: the editions scroll, the actions on the right always stay visible. */
+@media (max-width: 1480px) { .top { gap: var(--s2); } .top .status { min-width: 0; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .top .btn { padding: 6px 9px; } .top .seg button { padding: 4px 9px; } }
+@media (max-width: 1280px) { .top .btn, .top .seg button, .ed-tab { font-size: 12px; } .top .btn { padding: 6px 6px; } .top .seg button { padding: 4px 6px; } .top .top-actions { gap: 4px; } .top .status, .ed-tab .meta { display: none; } }
 @media (max-width: 1100px) { .work { grid-template-columns: 240px 1fr 240px; } }
 
 .rz { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border-radius: 3px; background: var(--safelight); cursor: nwse-resize; z-index: 4; display: none; }

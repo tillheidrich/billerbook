@@ -67,7 +67,7 @@ A remote assistant works on your photo book projects only: it gets no tools that
 | `master_pages` | master pages with running heads, {page} numbers, lines and colour bands; assign per page or as default |
 | `text_boxes` | free text boxes on pages and the cover: above photos, rotated, kept on layout changes |
 | `manage_project` | rename the project, delete an edition, remove a custom font |
-| `set_page_layout`, `shuffle_layout`, `place_images`, `adjust_image`, `make_full_bleed`, `swap_images`, `remove_image`, `pages`, `edit_frames` | edit pages |
+| `set_page_layout`, `shuffle_layout`, `place_images`, `adjust_image`, `set_photo_dates`, `make_full_bleed`, `swap_images`, `remove_image`, `pages`, `edit_frames` | edit pages |
 | `set_text`, `fill_captions`, `set_cover` | texts, captions from metadata, cover |
 | `page_tools` | duplicate pages, copy a layout to other pages, save / apply / delete your own layouts |
 | `set_page_style` | page background colour or photo with opacity, margin, photo gap, hide page number |

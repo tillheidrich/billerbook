@@ -60,6 +60,15 @@ function broadcast(evt) {
 
 // Serialize writes per project.
 const locks = new Map();
+async function fitWhole(p) {
+  if (!p.editions?.some((e) => e.wholePhotos || e.pages?.some((x) => x.slots?.some((s) => s?.autoFit)))) return;
+  try {
+    const pool = await buildPool(p);
+    const aspectOf = (k) => { const it = pool.map.get(k); return it?.w ? it.w / it.h : null; };
+    for (const e of p.editions) ops.fitWholePhotos(p, e.id, aspectOf);
+  } catch {} // sources not reachable right now: keep the pages as they are
+}
+
 async function withProject(id, fn, by = 'api') {
   const prev = locks.get(id) || Promise.resolve();
   let release;
@@ -70,6 +79,7 @@ async function withProject(id, fn, by = 'api') {
     const p = await loadProject(id);
     const result = await fn(p);
     if (result?.__nosave) return result.value;
+    await fitWhole(p);
     await saveProject(p);
     broadcast({ type: 'project', id: p.id, version: p.version, by });
     return { result, project: p };
@@ -78,6 +88,7 @@ async function withProject(id, fn, by = 'api') {
 
 // Operations that can be called through POST /api/project/:id/op (UI, MCP, scripts).
 const OPS = {
+  setPhotoDates: (p, a) => ops.setPhotoDates(p, a.dates || {}),
   addEdition: (p, a) => ops.addEdition(p, a),
   updateEdition: (p, a) => { ops.updateEdition(p, a.edition, a.patch || {}); return { ok: true }; },
   deleteEdition: (p, a) => { p.editions = p.editions.filter((e) => e.id !== a.edition); },
@@ -392,7 +403,7 @@ function json(res, data, status = 200) {
 }
 const leanItem = (it, u) => ({
   key: it.key, name: it.name, time: it.time, rating: it.rating || 0, label: it.label || '', pick: it.pick || 0,
-  w: it.w, h: it.h, hasFile: !!it.file, estimated: !!it.estimated, source: it.source, caption: it.caption || '', focal: it.focal,
+  w: it.w, h: it.h, hasFile: !!it.file, estimated: !!it.estimated, rev: it.rev, source: it.source, caption: it.caption || '', focal: it.focal,
   used: u ? Object.fromEntries(u.get(it.key) || []) : undefined,
 });
 function osascript(script) {

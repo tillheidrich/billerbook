@@ -2,6 +2,7 @@
 --   Billerbook › <project> › <edition>             photos placed in that edition
 --   Billerbook › <project> › <edition> – missing   photos from the project's Lightroom
 --                                                   collections that are not in the edition yet
+-- Editions without any photo get no collection.
 -- Billerbook only reads the catalog; this plug-in is the only part that writes, and only these collections.
 -- Export.lua additionally writes full-resolution JPEGs into the project's export folder (never into the catalog).
 local LrApplication = import 'LrApplication'
@@ -10,6 +11,7 @@ local LrPathUtils = import 'LrPathUtils'
 local LrFileUtils = import 'LrFileUtils'
 local LrPrefs = import 'LrPrefs'
 local LrLogger = import 'LrLogger'
+local LrTasks = import 'LrTasks'
 
 local log = LrLogger('Billerbook')
 log:enable('logfile')
@@ -71,34 +73,115 @@ local function photosFor(catalog, uuids, files)
   return out
 end
 
--- Returns a short summary string.
+-- One short write to the catalog. Errors inside are raised here: Lightroom itself would only show
+-- its "internal error" window and let the plug-in carry on as if everything had worked.
+local function write(catalog, title, fn)
+  local ok, err = true, nil
+  local status = catalog:withWriteAccessDo(title, function()
+    ok, err = LrTasks.pcall(fn)
+  end, { timeout = 30 })
+  if not ok then error(err, 0) end
+  if status == 'aborted' then error('Lightroom is busy, the catalog could not be changed.', 0) end
+end
+
+local function childNamed(list, name)
+  for _, c in ipairs(list or {}) do if c:getName() == name then return c end end
+  return nil
+end
+
+-- A collection (set) created in one write may not be usable as a parent or be found again within that
+-- same write: createCollection then returns nil. So: look first, create in a write of its own, look again.
+local function ensure(catalog, parent, name, isSet)
+  local function find()
+    local from = parent or catalog
+    if isSet then return childNamed(from:getChildCollectionSets(), name) end
+    return childNamed(from:getChildCollections(), name)
+  end
+  local found = find()
+  if found then return found end
+  write(catalog, 'Billerbook: create ' .. name, function()
+    if isSet then catalog:createCollectionSet(name, parent, true) else catalog:createCollection(name, parent, true) end
+  end)
+  found = find()
+  if not found then error('Lightroom did not create the collection "' .. name .. '".', 0) end
+  return found
+end
+
+-- Writes only when the photos differ, so an unchanged book does not touch the catalog.
+local function fill(catalog, coll, photos)
+  local now, want = {}, {}
+  local same = true
+  for _, ph in ipairs(photos) do want[ph.localIdentifier] = true end
+  local old = coll:getPhotos()
+  for _, ph in ipairs(old) do now[ph.localIdentifier] = true; if not want[ph.localIdentifier] then same = false end end
+  if same and #old == #photos then return false end
+  local add, drop = {}, {}
+  for _, ph in ipairs(photos) do if not now[ph.localIdentifier] then add[#add + 1] = ph end end
+  for _, ph in ipairs(old) do if not want[ph.localIdentifier] then drop[#drop + 1] = ph end end
+  write(catalog, 'Billerbook: update book collection', function()
+    if #drop > 0 then coll:removePhotos(drop) end
+    if #add > 0 then coll:addPhotos(add) end
+  end)
+  return true
+end
+
+local function syncEdition(catalog, root, e, name, withMissing)
+  local setName = e.project ~= '' and e.project or 'Photo book'
+  local missName = name .. ' – missing'
+  -- Look photos up before any write: these calls may yield.
+  local photos = photosFor(catalog, e.ids, e.files)
+  local missing = (withMissing and #photos > 0) and photosFor(catalog, e.missing, nil) or {}
+  local set = childNamed(root:getChildCollectionSets(), setName)
+  if not set then
+    if #photos == 0 then return 0 end
+    set = ensure(catalog, root, setName, true)
+  end
+  -- An edition without photos gets no collection, but one that exists is emptied.
+  local coll = childNamed(set:getChildCollections(), name)
+  if not coll and #photos > 0 then coll = ensure(catalog, set, name, false) end
+  if coll then fill(catalog, coll, photos) end
+  local miss = childNamed(set:getChildCollections(), missName)
+  if not miss and #missing > 0 then miss = ensure(catalog, set, missName, false) end
+  if miss then fill(catalog, miss, missing) end
+  return #photos
+end
+
+-- Returns a short summary string. Raises an error when an edition could not be synced; the others
+-- are done all the same, and the next run tries again.
+local running = false
 function Sync.run(data)
-  local catalog = LrApplication.activeCatalog()
-  local prefs = LrPrefs.prefsForPlugin()
-  local withMissing = prefs.missingCollections ~= false
-  local total, editionsDone = 0, 0
-  catalog:withWriteAccessDo('Billerbook: sync book collections', function()
-    local root = catalog:createCollectionSet('Billerbook', nil, true)
+  if running then return 'Sync is already running.' end
+  running = true
+  local ok, res = LrTasks.pcall(function()
+    local catalog = LrApplication.activeCatalog()
+    local prefs = LrPrefs.prefsForPlugin()
+    local withMissing = prefs.missingCollections ~= false
+    local root = ensure(catalog, nil, 'Billerbook', true)
+    local total, done, errors, used = 0, 0, {}, {}
     for _, e in ipairs(data.editions) do
-      local set = catalog:createCollectionSet(e.project ~= '' and e.project or 'Photo book', root, true)
-      local coll = catalog:createCollection(e.edition ~= '' and e.edition or 'Edition', set, true)
-      local photos = photosFor(catalog, e.ids, e.files)
-      coll:removeAllPhotos()
-      if #photos > 0 then coll:addPhotos(photos) end
-      total = total + #photos
-      editionsDone = editionsDone + 1
-      if withMissing and #e.missing > 0 then
-        local miss = catalog:createCollection((e.edition ~= '' and e.edition or 'Edition') .. ' – missing', set, true)
-        local mp = photosFor(catalog, e.missing, nil)
-        miss:removeAllPhotos()
-        if #mp > 0 then miss:addPhotos(mp) end
+      -- Two books with the same name share a set: their editions must not overwrite each other.
+      local name = e.edition ~= '' and e.edition or 'Edition'
+      local key = string.lower(e.project .. '/' .. name)
+      if used[key] then name = name .. ' (' .. tostring(e.id) .. ')' end
+      used[key] = true
+      local good, n = LrTasks.pcall(syncEdition, catalog, root, e, name, withMissing)
+      if good then
+        total = total + n
+        if n > 0 then done = done + 1 end
+      else
+        errors[#errors + 1] = e.project .. ' / ' .. name .. ': ' .. tostring(n)
+        log:error('sync failed: ' .. errors[#errors])
       end
     end
-  end, { timeout = 30 })
-  prefs.lastHash = data.hash
-  prefs.lastSync = os.date('%Y-%m-%d %H:%M')
-  log:info('synced ' .. editionsDone .. ' editions, ' .. total .. ' photos')
-  return string.format('%d editions, %d photos in book collections.', editionsDone, total)
+    if #errors > 0 then error(table.concat(errors, '\n'), 0) end
+    prefs.lastHash = data.hash
+    prefs.lastSync = os.date('%Y-%m-%d %H:%M')
+    log:info('synced ' .. done .. ' editions, ' .. total .. ' photos')
+    return string.format('%d editions, %d photos in book collections.', done, total)
+  end)
+  running = false
+  if not ok then error(res, 0) end
+  return res
 end
 
 return Sync
