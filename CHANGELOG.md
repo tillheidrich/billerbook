@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Fix, CMYK print files:** photos are now separated straight into the print profile (e.g. FOGRA39). Until now they were converted with libvips' generic CMYK and only tagged with the print profile, which blocked the deepest shadows (RGB 0–32 became one CMYK value), made photos slightly darker and ignored the profile's ink limit. Measured on three photos: closer to the original (ΔE 1.2–2.2 instead of 2.0–2.2), black now 330 % as FOGRA39 allows. Re-export CMYK books made with earlier versions.
+- **Print boost per edition:** `printBoost` (1–1.15, MCP `update_edition`) lifts saturation a little before the separation for matte paper; off by default. Env `PRINT_BOOST` still works for scripts.
+- Test `test/separation.mjs`: shadows stay separated, ink limit kept, paper white stays white.
+
 ## 0.20.1 – 18 Dec 2026
 
 - **Storage window:** choose where projects, print files from Lightroom and finished PDFs are kept, each with its own folder if you like. It shows the free space and says when a drive is not connected (Projects window or Help). MCP: `work_folder` with `what`.
