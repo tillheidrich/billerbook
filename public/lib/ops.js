@@ -80,9 +80,13 @@ export function updateEdition(project, edId, patch) {
   }
   const allowed = ['name', 'w', 'h', 'binding', 'bleed', 'safety', 'glue', 'cover', 'spine', 'spinePerPage', 'pageStep',
     'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'color', 'pageNumbers', 'sharpen', 'quality',
-    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'wholePhotos', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart'];
+    'interior', 'blankEnds', 'pageMin', 'pageMax', 'colourWanted', 'spineTextMin', 'spineRule', 'coverTemplate', 'cellPadding', 'wholePhotos', 'bgPhoto', 'guides', 'textStyle', 'textStyles', 'layoutGrid', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'printBoost'];
   for (const k of allowed) if (k in patch && !['provider', 'format'].includes(k)) ed[k] = patch[k];
   if (ed.wholePhotos != null) ed.wholePhotos = !!ed.wholePhotos;
+  if ('printBoost' in patch) {
+    const b = Number(patch.printBoost);
+    if (!b || b <= 1) delete ed.printBoost; else ed.printBoost = Math.min(1.15, b);
+  }
   if (ed.quality != null && !['standard', 'compact', 'light'].includes(ed.quality)) ed.quality = 'standard';
   normalize(ed);
   return ed;

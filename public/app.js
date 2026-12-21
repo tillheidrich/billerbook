@@ -1568,7 +1568,7 @@ function sourcesModal() {
 const lab = (o) => (o && typeof o === 'object' ? o[getLang()] || o.en : o || '');
 const SPEC_KEYS = ['provider', 'format', 'binding', 'w', 'h', 'paper', 'bleed', 'safety', 'glue', 'interior', 'blankEnds', 'pageMin', 'pageMax', 'pageStep',
   'colourWanted', 'spineTextMin', 'cover', 'spineRule', 'profileStatus'];
-const EDIT_KEYS = ['name', 'wholePhotos', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'sharpen', 'quality'];
+const EDIT_KEYS = ['name', 'wholePhotos', ...SPEC_KEYS.filter((k) => !['provider', 'format'].includes(k)), 'spine', 'margin', 'gutter', 'gap', 'ppi', 'colorMode', 'icc', 'font', 'bg', 'pageNumbers', 'pageNumberFrom', 'pageNumberTo', 'pageNumberStart', 'sharpen', 'quality', 'printBoost'];
 
 async function refreshProviders() {
   const list = await api('/api/profiles');
@@ -1611,6 +1611,7 @@ function editionModal(existing) {
       const cnum = (key, label) => h('label', { class: 'field' }, h('span', {}, label), h('input', { class: 'input num', type: 'number', step: 0.1, value: e.cover?.[key] ?? 0, onchange: (ev) => { e.cover = { ...e.cover, [key]: Number(ev.target.value) || 0 }; draw(); } }));
       const iccOpts = [['', S.sys.iccDefault ? t('iccAuto', { name: S.sys.iccDefault.split('/').pop().replace(/\.ic[cm]$/i, '') }) : t('noIcc')], ...S.sys.icc.map((p) => [p, p.split('/').pop()])];
       if (e.icc && !S.sys.icc.includes(e.icc)) iccOpts.push([e.icc, e.icc.split('/').pop()]);
+      iccOpts.push(['__pick', t('iccPick')]);
       const preview = { ...e, pages: existing?.pages || [] };
       const sp = spineOf(preview), cs = coverSpec(preview);
       const status = e.profileStatus || 'manual';
@@ -1663,8 +1664,15 @@ function editionModal(existing) {
         h('div', { class: 'grid3' }, num('margin', `${t('margin')} (mm)`), num('gutter', `${t('gutter')} (mm)`), num('gap', `${t('gap')} (mm)`)),
         h('div', { class: 'grid3' },
           h('label', { class: 'field' }, h('span', {}, t('colorMode')), sel([['cmyk', t('cmyk')], ['rgb', t('rgb')]], e.colorMode, (v) => { e.colorMode = v; })),
-          h('label', { class: 'field' }, h('span', {}, t('icc')), sel(iccOpts, e.icc || '', (v) => { e.icc = v || null; })),
+          h('label', { class: 'field' }, h('span', {}, t('icc')), sel(iccOpts, e.icc || '', async (v) => {
+            if (v !== '__pick') { e.icc = v || null; return; }
+            const p = await pickPath('file', t('iccPick'));
+            if (p && /\.ic[cm]$/i.test(p)) e.icc = p; else if (p) alert(t('iccNotProfile'));
+            draw();
+          })),
           num('ppi', t('resolution'), 10)),
+        e.colorMode === 'cmyk' ? h('label', { class: 'field', title: t('printBoostHint') }, h('span', {}, t('printBoost')),
+          sel([['', t('pbOff')], ['1.03', '+3 %'], ['1.05', '+5 %'], ['1.08', '+8 %'], ['1.12', '+12 %']], e.printBoost ? String(e.printBoost) : '', (v) => { e.printBoost = v ? Number(v) : null; })) : null,
         h('div', { class: 'grid2' },
           h('label', { class: 'field' }, h('span', {}, t('pageNumbers')), sel([['none', t('pnNone')], ['outer', t('pnOuter')], ['center', t('pnCenter')], ['top-outer', t('pnTopOuter')], ['top-center', t('pnTopCenter')]], e.pageNumbers || 'none', (v) => { e.pageNumbers = v; })),
           h('label', { class: 'field' }, h('span', {}, t('sharpen')), sel([['none', t('none')], ['low', t('shLow')], ['standard', t('shStandard')], ['high', t('shHigh')]], e.sharpen || 'standard', (v) => { e.sharpen = v; })),
