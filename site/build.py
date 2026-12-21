@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -82,7 +82,9 @@ T = {
        ("Does it work with Capture One or Affinity?", "Yes. On the Mac, Billerbook reads albums, projects and groups from the catalog or session open in Capture One; for printing you process the album into a folder and Billerbook matches the files by name. Every book also exports as IDML, which Affinity (free) and InDesign open as an editable layout with image and text frames, so you can finish it there."),
        ("Can I see the whole book at once?", "Yes. The overview tab shows every spread, and the page overview PDF puts them on A4 sheets with page numbers, for sign-off before you order."),
        ("Do my photos leave my computer?", "No. Everything runs locally. The app only goes online to check for updates."),
-       ("How do updates work?", "The Mac app checks GitHub releases and installs new versions after you confirm.")],
+       ("How do updates work?", "The Mac app checks GitHub releases and installs new versions after you confirm. It only installs an update signed by the same developer."),
+       ("Is it a native Mac app?", "The app is native: Swift and AppKit, with real Mac menus, dialogs and windows, and no Electron. The editor inside the window and the layout and print engine are web technology on Node.js, which ships inside the app. That is what lets the same engine serve the editor, the Lightroom plug-in and AI assistants."),
+       ("Who builds Billerbook?", "Till Heidrich from Tostedt in northern Germany, who makes a family year book with it every year. He decides what Billerbook does and tests every version on real books. The code is written with Claude, Anthropic's AI. All of it is open on GitHub.")],
   sc_slug="botanical-stories", sc_nav="Example book",
   sc_title="Botanical Stories: a 170-page photo book made with Billerbook from 22 garden visits",
   sc_desc="Glasshouses and botanical gardens from Greifswald to Tenerife, laid out as a monograph in Billerbook: imported from the galleries on tillheidrich.de, botanical template, ready for print. Page through the interactive book.",
@@ -169,7 +171,9 @@ T = {
        ("Geht das mit Capture One oder Affinity?", "Ja. Auf dem Mac liest Billerbook Alben, Projekte und Gruppen aus dem Katalog oder der Session, die in Capture One offen ist; für den Druck verarbeitest du das Album in einen Ordner, Billerbook ordnet die Dateien über den Namen zu. Jedes Buch lässt sich außerdem als IDML exportieren. Affinity (kostenlos) und InDesign öffnen das als bearbeitbares Layout mit Bild- und Textrahmen, dort kannst du den Feinschliff machen."),
        ("Sehe ich das ganze Buch auf einen Blick?", "Ja. Der Tab Übersicht zeigt alle Doppelseiten, und die Seitenübersicht als PDF legt sie mit Seitenzahlen auf A4-Bögen, zum Freigeben vor der Bestellung."),
        ("Verlassen meine Fotos den Rechner?", "Nein. Alles läuft lokal. Online geht die App nur, um nach Updates zu sehen."),
-       ("Wie kommen Updates?", "Die Mac-App prüft die GitHub-Releases und installiert neue Versionen, wenn du zustimmst.")],
+       ("Wie kommen Updates?", "Die Mac-App prüft die GitHub-Releases und installiert neue Versionen, wenn du zustimmst. Sie installiert nur Updates, die vom selben Entwickler signiert sind."),
+       ("Ist das eine echte Mac-App?", "Ja: Swift und AppKit, mit echten Mac-Menüs, -Dialogen und -Fenstern, ohne Electron. Der Editor im Fenster und die Satz- und Druck-Engine sind Webtechnik auf Node.js, das in der App mitkommt. Dadurch bedient dieselbe Engine den Editor, das Lightroom-Plug-in und KI-Assistenten."),
+       ("Wer baut Billerbook?", "Till Heidrich aus Tostedt bei Hamburg, der damit jedes Jahr ein Familien-Jahresbuch macht. Er legt fest, was Billerbook kann, und testet jede Version an echten Büchern. Den Code schreibt Claude, die KI von Anthropic. Alles liegt offen auf GitHub.")],
   sc_slug="botanical-stories", sc_nav="Beispielbuch",
   sc_title="Botanical Stories: ein Bildband mit 170 Seiten aus 22 Gartenbesuchen, gemacht mit Billerbook",
   sc_desc="Gewächshäuser und botanische Gärten von Greifswald bis Teneriffa, als Bildband in Billerbook gestaltet: aus den Galerien auf tillheidrich.de importiert, Vorlage Botanik, druckfertig. Blättere durch das interaktive Buch.",
@@ -221,7 +225,7 @@ def app_ld(t, url):
     en = t['lang'] == 'en'
     data = [{
         "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Billerbook",
-        "url": BASE, "downloadUrl": DL, "softwareVersion": VERSION, "operatingSystem": "macOS 12 or later",
+        "url": BASE, "downloadUrl": DL, "softwareVersion": VERSION, "operatingSystem": "macOS 13 or later",
         "applicationCategory": "DesignApplication", "applicationSubCategory": "Photo book layout",
         "description": t['desc'], "inLanguage": ["en", "de"], "license": "https://www.gnu.org/licenses/agpl-3.0.html",
         "isAccessibleForFree": True, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
@@ -393,7 +397,7 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("1.0.0", "Version 1.0: a whole family year book went to print with it, 488 and 392 pages with 951 photos from Lightroom. New: your own pairs, facing photos and double pages in the year book layout, a Lightroom collection with every photo of all editions, deleting projects in the app, and truer CMYK colours for print.", "2026-12-21"), ("0.20.1", "Choose where projects, print files and finished PDFs are kept, each with its own folder and the free space in view.", "2026-12-18"), ("0.20.0", "Lays out a family year book by itself, gets the print files from Lightroom with one click, knows the inside of a softcover, keeps projects on an external drive if you like, and writes a log. Page thumbnails appear at once.", "2026-12-18"), ("0.19.0", "Reads the previews of Lightroom Classic 16, so pages show your edits at once. Portrait photos stay whole in a landscape book and the other way round. Lightroom plug-in fixed.", "2026-12-18"),
+  log=[("1.1.0", "Billerbook is now a native Mac app: Swift and AppKit instead of Electron, half the download, real Mac menus and dialogs. Projects, settings and the Lightroom plug-in stay as they are; old AI connections keep working.", "2026-12-21"), ("1.0.0", "Version 1.0: a whole family year book went to print with it, 488 and 392 pages with 951 photos from Lightroom. New: your own pairs, facing photos and double pages in the year book layout, a Lightroom collection with every photo of all editions, deleting projects in the app, and truer CMYK colours for print.", "2026-12-21"), ("0.20.1", "Choose where projects, print files and finished PDFs are kept, each with its own folder and the free space in view.", "2026-12-18"), ("0.20.0", "Lays out a family year book by itself, gets the print files from Lightroom with one click, knows the inside of a softcover, keeps projects on an external drive if you like, and writes a log. Page thumbnails appear at once.", "2026-12-18"), ("0.19.0", "Reads the previews of Lightroom Classic 16, so pages show your edits at once. Portrait photos stay whole in a landscape book and the other way round. Lightroom plug-in fixed.", "2026-12-18"),
        ("0.18.1", "Align photos, text boxes and shapes to the selection, margins, page or spread, like in InDesign.", "2026-12-14"),
        ("0.18.0", "Rotate photos, lines and colour areas, master pages with running head and page number, move several frames at once.", "2026-12-13"),
        ("0.17.0", "Zoom like InDesign, free text boxes on pages and the cover: on photos, rotated, kept on layout changes.", "2026-12-13"),
@@ -515,7 +519,7 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("1.0.0", "Version 1.0: Mit ihr ist ein ganzes Jahresbuch in Druck gegangen, 488 und 392 Seiten mit 951 Fotos aus Lightroom. Neu: eigene Paare, gegenüberliegende Fotos und Doppelseiten im Jahrbuch-Layout, eine Lightroom-Sammlung mit allen Fotos aller Ausgaben, Projekte in der App löschen und genauere CMYK-Farben für den Druck.", "2026-12-21"), ("0.20.1", "Speicherorte wählen: Projekte, Druckdateien und fertige PDFs, jeweils mit eigenem Ordner und Anzeige des freien Platzes.", "2026-12-18"), ("0.20.0", "Baut ein Familien-Jahresbuch selbst auf, holt die Druckdateien mit einem Klick aus Lightroom, kennt die Innenseiten des Softcover-Umschlags, legt Projekte auf Wunsch auf eine externe Platte und schreibt ein Protokoll. Seitenvorschauen sind sofort da.", "2026-12-18"), ("0.19.0", "Liest die Vorschauen von Lightroom Classic 16, Seiten zeigen sofort deine Bearbeitung. Hochformate bleiben im Querbuch ganz und umgekehrt. Lightroom-Plug-in repariert.", "2026-12-18"),
+  log=[("1.1.0", "Billerbook ist jetzt eine echte Mac-App: Swift und AppKit statt Electron, halb so großer Download, echte Mac-Menüs und -Dialoge. Projekte, Einstellungen und das Lightroom-Plug-in bleiben, wie sie sind; bestehende KI-Verbindungen laufen weiter.", "2026-12-21"), ("1.0.0", "Version 1.0: Mit ihr ist ein ganzes Jahresbuch in Druck gegangen, 488 und 392 Seiten mit 951 Fotos aus Lightroom. Neu: eigene Paare, gegenüberliegende Fotos und Doppelseiten im Jahrbuch-Layout, eine Lightroom-Sammlung mit allen Fotos aller Ausgaben, Projekte in der App löschen und genauere CMYK-Farben für den Druck.", "2026-12-21"), ("0.20.1", "Speicherorte wählen: Projekte, Druckdateien und fertige PDFs, jeweils mit eigenem Ordner und Anzeige des freien Platzes.", "2026-12-18"), ("0.20.0", "Baut ein Familien-Jahresbuch selbst auf, holt die Druckdateien mit einem Klick aus Lightroom, kennt die Innenseiten des Softcover-Umschlags, legt Projekte auf Wunsch auf eine externe Platte und schreibt ein Protokoll. Seitenvorschauen sind sofort da.", "2026-12-18"), ("0.19.0", "Liest die Vorschauen von Lightroom Classic 16, Seiten zeigen sofort deine Bearbeitung. Hochformate bleiben im Querbuch ganz und umgekehrt. Lightroom-Plug-in repariert.", "2026-12-18"),
        ("0.18.1", "Fotos, Textfelder und Formen an Auswahl, Rändern, Seite oder Doppelseite ausrichten, wie in InDesign.", "2026-12-14"),
        ("0.18.0", "Fotos drehen, Linien und Farbflächen, Musterseiten mit Kolumnentitel und Seitenzahl, mehrere Rahmen zugleich verschieben.", "2026-12-13"),
        ("0.17.0", "Zoom wie in InDesign, freie Textfelder auf Seiten und Umschlag: auf Fotos, gedreht, bleiben bei Layoutwechseln.", "2026-12-13"),
@@ -898,7 +902,7 @@ def ai_page(t):
     out.append(f'<section class="block"><div class="split"><div>{sh(k["ai_can_h"], k["ai_can_h2"])}</div><div>{can}</div></div></section>')
     thread = "".join(f'<p class="msg {w}">{esc(x)}{f"<small>{esc(by)}</small>" if by else ""}</p>' for w, x, by in k['thread'])
     out.append(f'<section class="board u-board-ai"><div><h2 class="sh">{esc(k["thread_h"])}</h2><p class="u-lead">{esc(k["thread_p"])}</p><figure class="ovfig u-mt36"><img src="{"../" * (2 if t["path"] else 1)}assets/img/k-overview.webp" width="1600" height="771" alt="{esc(k["show_cap"])}" loading="lazy"><figcaption>view_overview · {esc(k["show_cap"])}</figcaption></figure></div><div class="thread">{thread}</div></section>')
-    cfg = esc('{\n  "mcpServers": {\n    "billerbook": {\n      "command": "/Applications/Billerbook.app/Contents/MacOS/Billerbook",\n      "args": ["/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"],\n      "env": { "ELECTRON_RUN_AS_NODE": "1" }\n    }\n  }\n}')
+    cfg = esc('{\n  "mcpServers": {\n    "billerbook": {\n      "command": "/Applications/Billerbook.app/Contents/MacOS/billerbook-node",\n      "args": ["--disable-warning=ExperimentalWarning", "/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"]\n    }\n  }\n}')
     out.append(f'<section class="block"><div class="split"><div><h2 class="sh">{esc(k["ai_local_h"])}</h2><p>{esc(k["ai_local_p"])}</p></div><div><pre class="code">{cfg}</pre></div></div></section>')
     rl = '<ul class="ticks">' + "".join(f'<li><b>{esc(a)}.</b> {esc(b)}</li>' for a, b in k['ai_remote_list']) + '</ul>'
     out.append(f'<section class="block"><div class="split"><div><h2 class="sh">{esc(k["ai_remote_h"])}</h2><p>{esc(k["ai_remote_p"])}</p></div><div>{rl}</div></div></section>')

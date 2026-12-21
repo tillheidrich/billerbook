@@ -10,9 +10,8 @@ Mac app:
 {
   "mcpServers": {
     "billerbook": {
-      "command": "/Applications/Billerbook.app/Contents/MacOS/Billerbook",
-      "args": ["/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"],
-      "env": { "ELECTRON_RUN_AS_NODE": "1" }
+      "command": "/Applications/Billerbook.app/Contents/MacOS/billerbook-node",
+      "args": ["--disable-warning=ExperimentalWarning", "/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"]
     }
   }
 }

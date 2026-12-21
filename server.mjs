@@ -40,10 +40,10 @@ import { safeColor } from './public/lib/safe.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-// How an MCP client should start our MCP server. Inside the Mac app the app binary doubles as Node.
+// How an MCP client should start our MCP server. Inside the Mac app this is the Node that ships
+// in the bundle (Contents/MacOS/billerbook-node), so no separate Node install is needed.
 function mcpConfig() {
   const script = path.join(ROOT, 'mcp.mjs');
-  if (process.versions.electron) return { command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' } };
   return { command: process.execPath, args: ['--disable-warning=ExperimentalWarning', script] };
 }
 const PUBLIC = path.join(ROOT, 'public');
@@ -1083,9 +1083,15 @@ export function start({ port = PORT, open = false } = {}) {
   });
 }
 
-// Started directly (node server.mjs), not imported by the Mac app. In the packaged app
-// process.argv[1] is undefined, because Electron starts without a script argument.
+// Started directly (node server.mjs, which is also how the Mac app starts the engine).
 const entry = (() => { try { return process.argv[1] ? pathToFileURL(fs.realpathSync(process.argv[1])).href : ''; } catch { return ''; } })();
 if (import.meta.url === entry) {
   start({ open: process.argv.includes('--open') }).catch((e) => { log(e.message); process.exit(1); });
+  // Started by the Mac app: it holds our stdin open. When the app quits or crashes the pipe
+  // closes, and the engine goes with it instead of staying behind.
+  if (process.env.BILLERBOOK_APP === 'macos') {
+    process.stdin.on('end', () => process.exit(0));
+    process.stdin.on('error', () => process.exit(0));
+    process.stdin.resume();
+  }
 }

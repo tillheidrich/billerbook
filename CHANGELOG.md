@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 – 21 Dec 2026
+
+Billerbook is now a native Mac app.
+
+- **Swift and AppKit instead of Electron.** Real Mac menus, open and save dialogs, alerts, spelling, full screen, window position remembered. The download is about half the size (85 MB instead of 169 MB for Apple silicon).
+- **The engine is unchanged.** Layout, print export, the Lightroom plug-in and the MCP server run on the same Node.js code as before, with a Node runtime inside the app (`Contents/MacOS/billerbook-node`). Projects, settings and print files stay where they are (`~/Library/Application Support/Billerbook`).
+- **AI connections:** the new MCP entry is `…/Contents/MacOS/billerbook-node` with `…/Contents/Resources/app/mcp.mjs` (Connect AI shows it). Entries from 1.0 with `ELECTRON_RUN_AS_NODE` keep working.
+- **Updates:** the app checks GitHub releases and installs an update only if it is signed by the same developer. Billerbook 1.0 updates itself to 1.1 as usual.
+- The engine stops when the app quits or crashes, and an older running Billerbook is not reused by a newer app.
+- Development: `npm run app` builds and starts the app from `macos/` (Xcode command line tools); `scripts/build-mac.sh` builds, signs and notarizes both architectures.
+
 ## 1.0.0 – 21 Dec 2026
 
 The first version that has made a real book from start to print shop: a family year book of 2026 with 951 photos from Lightroom Classic, a 488-page landscape hardcover and a 392-page portrait softcover, sent to the printer as PDF/X-4 in FOGRA39.

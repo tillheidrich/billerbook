@@ -3,7 +3,7 @@
 <h1 align="center">Billerbook</h1>
 
 <p align="center"><b>Lay out photo books fast. Print them anywhere.</b><br>
-Open source · macOS app · works with Lightroom Classic, Capture One or any folder · print-ready PDF for every print shop · MCP server for AI assistants</p>
+Open source · native macOS app · works with Lightroom Classic, Capture One or any folder · print-ready PDF for every print shop · MCP server for AI assistants</p>
 
 <p align="center">
   <a href="https://github.com/tillheidrich/billerbook/releases/latest">Download for Mac</a> ·
@@ -98,7 +98,7 @@ Any other print shop: download its cover template and import it, or enter its nu
 
 ## Install
 
-**Mac:** download the DMG for Apple silicon or Intel from [Releases](https://github.com/tillheidrich/billerbook/releases/latest). The app is signed and updates itself. Until Apple's notarization is in place, open it the first time with right-click › *Open*.
+**Mac:** download the DMG for Apple silicon or Intel from [Releases](https://github.com/tillheidrich/billerbook/releases/latest). It is a native app (macOS 13 or newer), signed and notarized, and it updates itself. Node.js is built in, you need nothing else.
 
 **From source (macOS, Linux, Windows):** Node.js 22.13 or newer.
 
@@ -155,9 +155,8 @@ The plug-in updates them every 20 seconds while Billerbook is open (switch this 
 {
   "mcpServers": {
     "billerbook": {
-      "command": "/Applications/Billerbook.app/Contents/MacOS/Billerbook",
-      "args": ["/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"],
-      "env": { "ELECTRON_RUN_AS_NODE": "1" }
+      "command": "/Applications/Billerbook.app/Contents/MacOS/billerbook-node",
+      "args": ["--disable-warning=ExperimentalWarning", "/Applications/Billerbook.app/Contents/Resources/app/mcp.mjs"]
     }
   }
 }
@@ -167,12 +166,16 @@ From source use `"command": "node", "args": ["/path/to/billerbook/mcp.mjs"]`. Ea
 
 **ChatGPT and claude.ai** run in the cloud, so they need a public https address. *Connect AI › Start tunnel* opens one with `cloudflared` (or enter your own address). Through it only the OAuth endpoints and `/mcp` are reachable, never the editor or the app API. Add `https://…/mcp` as a connector; the sign-in page asks for the six-digit code that Billerbook shows. Connections can be removed in the same dialog. Details and example prompts: [docs/mcp.md](docs/mcp.md).
 
+## How it is made
+
+Billerbook is a native Mac app (Swift/AppKit) around a layout and print engine in Node.js, which also serves the Lightroom plug-in and the MCP server. It is built with Claude, Anthropic's AI: I decide what Billerbook does and test every version on real books, Claude writes the code.
+
 ## Development
 
 ```bash
 npm test             # end-to-end: folder → layout → PDF (needs poppler-utils and qpdf for the checks)
-npm run app          # run the Electron app from source
-npm run dist:mac     # signed + notarized DMGs (see scripts/build-mac.sh)
+npm run app          # run the native Mac app from source (Swift, needs the Xcode command line tools)
+npm run dist:mac     # signed + notarized app, DMG and ZIP for arm64 and x64 (see scripts/build-mac.sh)
 ```
 
 The shared core in `public/lib/` (geometry, layouts, operations, print profiles, translations) runs in the browser, the server and the MCP server alike. `lib/` holds the Lightroom reader, photo pool and thumbnails, the streaming PDF writer and the preview renderer. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -195,4 +198,6 @@ Lightroom Classic ist optional: Billerbook liest Sammlungen, Vorschauen und Bild
 
 Seit 0.11: sieben Buchvorlagen (darunter ein Weihnachtsbuch als Jahresrückblick), Bildband-Layouts nach dem Satzspiegel-Kanon, neun eingebaute Schriften und Textstile, Schwarzweiß und Tonungen, Hintergrundgrafiken, Softproof, Prüf-PDF, ISBN-Strichcode, interaktives HTML-Buch zum Einbinden in Webseiten, EPUB, CBZ, Instagram-Karussell, Import von PDFs und Webseiten, eine Projektdatei (.billerbook), eine Dateiliste für Finder und Lightroom, helle Oberfläche und die Verbindung zu ChatGPT und claude.ai per OAuth.
 
-Die Oberfläche gibt es auf Deutsch und Englisch. Download für den Mac unter [Releases](https://github.com/tillheidrich/billerbook/releases/latest), die App aktualisiert sich selbst.
+Die Oberfläche gibt es auf Deutsch und Englisch. Download für den Mac unter [Releases](https://github.com/tillheidrich/billerbook/releases/latest). Seit 1.1 ist Billerbook eine echte Mac-App (Swift/AppKit, ab macOS 13) und aktualisiert sich selbst.
+
+Gebaut ist Billerbook mit Claude, der KI von Anthropic: Ich lege fest, was die App kann, und teste jede Version an echten Büchern, Claude schreibt den Code.

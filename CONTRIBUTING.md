@@ -7,7 +7,7 @@ Thanks for helping. Billerbook should stay fast, honest about print output and p
 ```bash
 npm install
 npm start          # browser UI on http://localhost:4580
-npm run app        # Electron app
+npm run app        # native Mac app (Swift, from macos/)
 npm test           # end-to-end tests (needs poppler-utils and qpdf)
 ```
 
@@ -27,7 +27,7 @@ npm test           # end-to-end tests (needs poppler-utils and qpdf)
 | `lib/preview.mjs` | spread previews as JPEG (used by `view_spread`) |
 | `server.mjs` | local HTTP API and live updates |
 | `mcp.mjs` | MCP server |
-| `desktop/` | Electron shell, auto-update |
+| `macos/` | native Mac app (Swift/AppKit): window, menus, file dialogs, updates; starts `server.mjs` with the Node that ships in the app |
 
 ## Rules
 
