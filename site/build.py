@@ -350,7 +350,7 @@ K = {
   sheet_top="Botanical Stories", sheet_sub="Hardcover · A4 landscape", sheet_tag="Spread 2–3",
   sheet_cap=("Trim 297 × 210 mm", "PDF page 303 × 216 mm"),
   sheet_h="Ready for the print shop",
-  sheet_rows=[("Bleed", "3 mm on every outer edge", "ok", "OK"), ("Cover", "645 × 245 mm, spine 11 mm for 170 pages", "ok", "Sized"),
+  sheet_rows=[("Bleed", "3 mm on every outer edge", "ok", "OK"), ("Cover", "464 × 322 mm, spine 6 mm for 76 pages", "ok", "Sized"),
               ("Colour", "CMYK, checked in soft proof", "ok", "OK"), ("Glue zone", "No text within 7 mm of the gutter", "", "Checked")],
   sheet_keys="Space next layout · F fill or fit · V full bleed",
   toast1="Spread 14: two horizons are now a full-bleed pair", toast2="Preflight clean · 170 pages",
@@ -472,7 +472,7 @@ K = {
   sheet_top="Botanical Stories", sheet_sub="Hardcover · A4 quer", sheet_tag="Doppelseite 2–3",
   sheet_cap=("Endformat 297 × 210 mm", "PDF-Seite 303 × 216 mm"),
   sheet_h="Bereit für die Druckerei",
-  sheet_rows=[("Beschnitt", "3 mm an jedem Außenrand", "ok", "OK"), ("Umschlag", "645 × 245 mm, Rücken 11 mm bei 170 Seiten", "ok", "Berechnet"),
+  sheet_rows=[("Beschnitt", "3 mm an jedem Außenrand", "ok", "OK"), ("Umschlag", "464 × 322 mm, Rücken 6 mm bei 76 Seiten", "ok", "Berechnet"),
               ("Farbe", "CMYK, im Softproof geprüft", "ok", "OK"), ("Klebezone", "Kein Text in 7 mm am Bund", "", "Geprüft")],
   sheet_keys="Leertaste nächstes Layout · F füllen oder ganz · V randlos",
   toast1="Doppelseite 14: zwei Horizonte jetzt randlos nebeneinander", toast2="Prüfung sauber · 170 Seiten",
@@ -638,6 +638,8 @@ def foot(t, root, cur):
 </footer>
 </div>
 <script>
+(()=>{{const io=new IntersectionObserver(es=>es.forEach(e=>{{if(e.isIntersecting){{e.target.classList.add('in');io.unobserve(e.target)}}}}),{{rootMargin:'0px 0px -8% 0px'}});
+for(const s of document.querySelectorAll('main > section:not(.hx) > *:not(.cells):not(.book-strip),.book-strip > *'))if(!s.hasAttribute('data-rv'))s.setAttribute('data-rv','');document.querySelectorAll('[data-rv]').forEach(x=>io.observe(x))}})();
 (()=>{{for(const t of document.querySelectorAll('.tabs')){{const b=[...t.querySelectorAll('button')];const p=b.map(x=>document.getElementById(x.getAttribute('aria-controls')));
 b.forEach((x,i)=>{{x.addEventListener('click',()=>{{b.forEach((y,j)=>{{y.setAttribute('aria-selected',i===j);y.tabIndex=i===j?0:-1;p[j].hidden=i!==j}})}});
 x.addEventListener('keydown',e=>{{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const n=(i+(e.key==='ArrowRight'?1:b.length-1))%b.length;b[n].click();b[n].focus()}})}});
@@ -653,6 +655,7 @@ def head2(t, title, desc, page, root, ld=None, og="og.jpg"):
 <html lang="{t['lang']}">
 <head>
 <meta charset="utf-8">
+<script>document.documentElement.classList.add('js')</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
@@ -675,28 +678,43 @@ def head2(t, title, desc, page, root, ld=None, og="og.jpg"):
 </head>
 <body>"""
 
-TOUR = [("editor", "The editor: pages 2–3 of Botanical Stories, with the running head from the master page", "Der Editor: Seiten 2–3 von Botanical Stories, mit dem Kolumnentitel aus der Musterseite"),
-        ("overview", "Every spread at a glance", "Alle Doppelseiten auf einen Blick"),
+TOUR = [("overview", "Every spread at a glance: the sample book unter glas, 76 pages", "Alle Doppelseiten auf einen Blick: das Beispielbuch unter glas, 76 Seiten"),
         ("cover", "Cover with spine and turn-in, sized from page count and paper", "Umschlag mit Buchrücken und Einschlag, aus Seitenzahl und Papier berechnet"),
         ("templates", "Fifteen book styles, previewed with your own photos", "Fünfzehn Buchstile, in der Vorschau mit den eigenen Fotos"),
-        ("edition", "A second edition from the same photos, here a grid book", "Eine zweite Ausgabe aus denselben Fotos, hier ein Rasterbuch"),
-        ("masters", "Master pages with running head, lines and page number", "Musterseiten mit Kolumnentitel, Linien und Seitenzahl"),
-        ("export", "Export for the print shop, as images, as an e-book or for InDesign", "Export für die Druckerei, als Bilder, als E-Book oder für InDesign")]
+        ("export", "Export for the print shop, as images, as an e-book or for InDesign", "Export für die Druckerei, als Bilder, als E-Book oder für InDesign"),
+        ("edition", "A second edition from the same photos, here a landscape art book", "Eine zweite Ausgabe aus denselben Fotos, hier ein Bildband quer")]
 
 def tour_html(root, en):
     L = "en" if en else "de"
-    def fig(key, cap, big=False):
+    def fig(key, cap, cls=""):
         full = f"{root}assets/img/tour-{key}-{L}.webp"
-        sizes = "(max-width: 900px) 100vw, 1200px" if big else "(max-width: 560px) 100vw, (max-width: 900px) 50vw, 420px"
-        return (f'<figure class="ovfig{" tour-hero" if big else ""}"><a href="{full}" aria-label="{esc(cap)}">'
-                f'<img src="{root}assets/img/tour-{key}-{L}-800.webp" srcset="{root}assets/img/tour-{key}-{L}-800.webp 800w, {full} 2000w" sizes="{sizes}" '
-                f'width="2000" height="1250" alt="{esc(cap)}"{"" if big else " loading=" + chr(34) + "lazy" + chr(34)}></a><figcaption>{esc(cap)}</figcaption></figure>')
+        return (f'<figure class="bz {cls}" data-rv><div class="bz-in"><a href="{full}" aria-label="{esc(cap)}">'
+                f'<img src="{root}assets/img/tour-{key}-{L}-800.webp" srcset="{root}assets/img/tour-{key}-{L}-800.webp 800w, {full} 2000w" sizes="(max-width: 900px) 100vw, 720px" '
+                f'width="2000" height="1250" alt="{esc(cap)}" loading="lazy"></a></div><figcaption>{esc(cap)}</figcaption></figure>')
     caps = [(k, e if en else d) for k, e, d in TOUR]
-    head = sh("The app", "as it looks on your Mac", id_="th") if en else sh("Die App", "so sieht sie auf dem Mac aus", id_="th")
-    lead = (f"Real screenshots of Billerbook {VERSION} with the sample book Botanical Stories. Click a picture to see it full size."
-            if en else f"Echte Screenshots von Billerbook {VERSION} mit dem Beispielbuch Botanical Stories. Ein Klick zeigt das Bild in voller Größe.")
-    return (f'<section class="tour" id="app" data-section="tour" aria-labelledby="th">{head}<p class="lead">{esc(lead)}</p>'
-            + fig(*caps[0], big=True) + '<div class="tour-grid">' + "".join(fig(k, c) for k, c in caps[1:]) + "</div></section>\n\n")
+    head = sh("The app", "native on your Mac", id_="th") if en else sh("Die App", "echt auf dem Mac", id_="th")
+    lead = (f"Real screenshots of Billerbook {VERSION}, a native Mac app, with the sample book unter glas. Click a picture to see it full size."
+            if en else f"Echte Screenshots von Billerbook {VERSION}, einer echten Mac-App, mit dem Beispielbuch unter glas. Ein Klick zeigt das Bild in voller Größe.")
+    cls = ["wide", "", "", "", ""]
+    return (f'<section class="tour" id="app" data-section="tour" aria-labelledby="th"><div class="eyebrow" data-rv>{"Screenshots" if en else "Screenshots"}</div>{head}<p class="lead" data-rv>{esc(lead)}</p>'
+            + '<div class="bento">' + "".join(fig(k, c, cls[i]) for i, (k, c) in enumerate(caps)) + "</div></section>\n\n")
+
+UG = [(4, "8–9"), (5, "10–11"), (6, "12–13"), (7, "14–15"), (16, "32–33"), (8, "16–17"), (13, "26–27"), (21, "42–43"), (31, "62–63"), (2, "4–5")]
+
+def book_html(root, en):
+    items = "".join(f'<figure class="ug" data-rv><span class="pg"><img src="{root}assets/img/ug-{n}-900.webp" srcset="{root}assets/img/ug-{n}-900.webp 900w, {root}assets/img/ug-{n}.webp 1800w" sizes="(max-width: 700px) 86vw, 760px" width="1800" height="1273" alt="{("Spread " if en else "Doppelseite ") + p}" loading="lazy"></span><figcaption>{p}</figcaption></figure>' for n, p in UG)
+    h = ("unter glas", "a book made with Billerbook") if en else ("unter glas", "ein Buch aus Billerbook")
+    p = ("Greenhouses and botanic gardens from Greifswald to Tenerife, 76 pages, A4 portrait. Rose section pages with small spaced type, photos that run off the page, a lot of white. Laid out with Billerbook's free frames in an afternoon; the PDF goes to the print shop as it is."
+         if en else "Gewächshäuser und botanische Gärten zwischen Greifswald und Teneriffa, 76 Seiten, A4 hoch. Rosa Zwischenseiten mit kleiner gesperrter Schrift, Fotos, die über den Rand laufen, viel Weiß. Gesetzt mit den freien Rahmen in Billerbook, an einem Nachmittag; das PDF geht so an die Druckerei.")
+    return f"""<section class="book" data-section="book" aria-labelledby="ugh">
+ <div class="book-head">
+  <figure class="book-cover" data-rv><img src="{root}assets/img/ug-cover-front.webp" width="1100" height="1497" alt="{'Cover of unter glas' if en else 'Umschlag von unter glas'}" loading="lazy"></figure>
+  <div data-rv><div class="eyebrow">{'Sample book' if en else 'Beispielbuch'}</div><h2 class="sh" id="ugh">{esc(h[0])}<span>{esc(h[1])}</span></h2><p class="lead">{esc(p)}</p></div>
+ </div>
+ <div class="book-strip" tabindex="0" aria-label="{'Spreads of unter glas, scroll sideways' if en else 'Doppelseiten von unter glas, seitlich scrollen'}">{items}</div>
+</section>
+
+"""
 
 def sh(a, b, cls="", tag="h2", id_=""):
     return f'<{tag} class="sh {cls}"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>{esc(a)}<span>{esc(b)}</span></{tag}>'
@@ -750,32 +768,23 @@ def home(t):
     story = "".join(f'<p>{p}</p>' for p in t['story'])
     out = [head2(t, t['title'], t['desc'], "home", root, ld=app_ld(t, BASE + t['path'])), pill(t, root, "home")]
     out.append(f"""<main id="main">
-<section class="hero" data-section="hero" aria-labelledby="h">
- <div class="cells" aria-hidden="true"></div>
- <div class="wrap">
-  <div>
-   <h1 id="h">{k['h1']}</h1>
-   <p class="lede">{k['lede']}</p>
-   <p class="who">{esc(k['who'])}</p>
-   <div class="ctas"><a class="btn go" href="{DL}">{esc(t['dl'])} <span class="ar" aria-hidden="true">&rarr;</span></a><a class="btn ghost" href="{u['how']}">{esc(k['cta2'])}</a></div>
-   <p class="meta">{esc(t['meta'])}</p>
-  </div>
-  <div class="stage">
-   <span class="ring" aria-hidden="true"></span>
-   <div class="sheet" role="group" aria-label="{'Sample spread with its print data' if en else 'Beispiel-Doppelseite mit Druckdaten'}">
-    <div class="top"><span><b>{esc(k['sheet_top'])}</b><br><small>{esc(k['sheet_sub'])}</small></span><small>{esc(k['sheet_tag'])}</small></div>
-    <div class="spread"><img src="{root}assets/img/k-hero-spread.webp" width="1200" height="424" alt="{'Opening spread of Botanical Stories: the Greifswald Botanic Garden glasshouses' if en else 'Auftakt von Botanical Stories: die Gewächshäuser des Botanischen Gartens Greifswald'}"><i></i><i></i><i></i><i></i></div>
-    <div class="cap"><span>{esc(k['sheet_cap'][0])}</span><span>{esc(k['sheet_cap'][1])}</span></div>
-    <div class="body"><h2>{esc(k['sheet_h'])}</h2><ul class="mach">{rows}</ul>
-     <div class="keys"><kbd>{'Space' if en else 'Leertaste'}</kbd><kbd>F</kbd><kbd>V</kbd><span>{esc(k['sheet_keys'].split(' · ')[0].split(' ', 1)[1] if ' ' in k['sheet_keys'] else '')}</span></div></div>
-   </div>
-   <p class="toast" role="status"><i aria-hidden="true"></i>{esc(k['toast1'])}</p>
-   <p class="toast b"><i aria-hidden="true"></i>{esc(k['toast2'])}</p>
-  </div>
+<section class="hx" data-section="hero" aria-labelledby="h">
+ <div class="hx-glow" aria-hidden="true"></div>
+ <div class="hx-in">
+  <p class="eyebrow on-dark">{esc(t['eyebrow'])}</p>
+  <h1 id="h">{k['h1']}</h1>
+  <p class="lede">{k['lede']}</p>
+  <div class="ctas"><a class="btn go isl" href="{DL}">{esc(t['dl'])} <span class="ic" aria-hidden="true">&rarr;</span></a><a class="btn ghost-d" href="{u['how']}">{esc(k['cta2'])}</a></div>
+  <p class="meta">{esc(t['meta'])}</p>
+ </div>
+ <div class="hx-stage">
+  <img class="hx-win" src="{root}assets/img/tour-editor-{'en' if en else 'de'}.webp" srcset="{root}assets/img/tour-editor-{'en' if en else 'de'}-800.webp 800w, {root}assets/img/tour-editor-{'en' if en else 'de'}.webp 2000w" sizes="(max-width: 900px) 100vw, 1180px" width="2000" height="1250" alt="{'Billerbook on the Mac: a spread of the sample book unter glas' if en else 'Billerbook auf dem Mac: eine Doppelseite des Beispielbuchs unter glas'}" fetchpriority="high">
+  <figure class="hx-book" aria-hidden="true"><img src="{root}assets/img/ug-cover-front.webp" width="1100" height="1497" alt=""></figure>
+  <div class="hx-card" role="group" aria-label="{'Print check' if en else 'Druckprüfung'}"><b>{esc(k['sheet_h'])}</b><ul class="mach">{rows}</ul></div>
  </div>
 </section>
 
-{tour_html(root, en)}<section class="specs" data-section="exports" aria-label="{esc(k['specs_lead'])}">
+{book_html(root, en)}{tour_html(root, en)}<section class="specs" data-section="exports" aria-label="{esc(k['specs_lead'])}">
  <div>{esc(k['specs_lead'])}</div>{specs}
 </section>
 
