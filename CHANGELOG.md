@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 – 21 Dec 2026
+
+- **Intel version on an Apple chip:** if the Intel build is opened on a Mac with an Apple chip, Billerbook says so and installs the version for Apple chips with one click. macOS warns about Intel apps because Rosetta is being phased out; the Apple chip version runs natively.
+- Fix: the update check in 1.1.0 did not find the download for this Mac and opened the release page instead of installing.
+
 ## 1.1.0 – 21 Dec 2026
 
 Billerbook is now a native Mac app.

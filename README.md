@@ -98,7 +98,7 @@ Any other print shop: download its cover template and import it, or enter its nu
 
 ## Install
 
-**Mac:** download the DMG for Apple silicon or Intel from [Releases](https://github.com/tillheidrich/billerbook/releases/latest). It is a native app (macOS 13 or newer), signed and notarized, and it updates itself. Node.js is built in, you need nothing else.
+**Mac:** download the DMG from [Releases](https://github.com/tillheidrich/billerbook/releases/latest): `…-arm64.dmg` for Macs with an Apple chip (M1 and later), `…-x64.dmg` for Intel Macs. It is a native app (macOS 13 or newer), signed and notarized, and it updates itself. Node.js is built in, you need nothing else.
 
 **From source (macOS, Linux, Windows):** Node.js 22.13 or newer.
 

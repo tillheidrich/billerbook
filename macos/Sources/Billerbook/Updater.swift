@@ -13,7 +13,12 @@ final class Updater {
 
     func startSchedule() {
         guard Paths.bundled else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.check(manual: false) }
+        if Updater.translated {
+            // The Intel build on an Apple chip runs through Rosetta, which macOS is phasing out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.offerAppleSilicon() }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { [weak self] in self?.check(manual: false) }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in self?.check(manual: false) }
     }
 
@@ -43,16 +48,14 @@ final class Updater {
         Task { @MainActor in
             defer { busy = false }
             do {
-                var req = URLRequest(url: api); req.setValue("application/vnd.github+json", forHTTPHeaderField: "accept")
-                let (data, _) = try await URLSession.shared.data(for: req)
-                let rel = try JSONDecoder().decode(Release.self, from: data)
+                let rel = try await latest()
                 let version = rel.tag_name.hasPrefix("v") ? String(rel.tag_name.dropFirst()) : rel.tag_name
                 guard Updater.newer(version, than: current) else {
                     if manual { say("You are up to date (\(current)).") }
                     return
                 }
                 let arm = Updater.isArm
-                let asset = rel.assets.first { $0.name.hasSuffix(".zip") && $0.name.contains("mac") && ($0.name.contains("arm64") == arm) }
+                let asset = Updater.zip(in: rel, arm: arm)
                 let a = NSAlert()
                 a.messageText = "Billerbook \(version) is available"
                 a.informativeText = "You have \(current). Install it now? Billerbook restarts, your projects stay where they are."
@@ -67,6 +70,49 @@ final class Updater {
                 }
             } catch {
                 if manual { say("Update check failed", error.localizedDescription) }
+            }
+        }
+    }
+
+    private func latest() async throws -> Release {
+        var req = URLRequest(url: api); req.setValue("application/vnd.github+json", forHTTPHeaderField: "accept")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        return try JSONDecoder().decode(Release.self, from: data)
+    }
+
+    /// Release zips are named Billerbook-<version>-arm64.zip and Billerbook-<version>-x64.zip.
+    private static func zip(in rel: Release, arm: Bool) -> Release.Asset? {
+        rel.assets.first { $0.name.hasSuffix(".zip") && $0.name.contains(arm ? "arm64" : "x64") }
+    }
+
+    /// True when this process runs through Rosetta (the Intel build on an Apple chip).
+    static var translated: Bool {
+        var v: Int32 = 0; var s = MemoryLayout<Int32>.size
+        return sysctlbyname("sysctl.proc_translated", &v, &s, nil, 0) == 0 && v == 1
+    }
+
+    private var german: Bool { (Locale.preferredLanguages.first ?? "").hasPrefix("de") }
+
+    func offerAppleSilicon() {
+        if busy { return }
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            let a = NSAlert()
+            a.messageText = german ? "Das ist die Intel-Version von Billerbook" : "This is the Intel version of Billerbook"
+            a.informativeText = german
+                ? "Dein Mac hat einen Apple-Chip. Die Intel-Version läuft nur über Rosetta, und das stellt macOS bald ein. Jetzt die Version für Apple-Chips installieren? Billerbook startet neu, deine Projekte bleiben, wo sie sind."
+                : "Your Mac has an Apple chip. The Intel version only runs through Rosetta, which macOS is phasing out. Install the version for Apple chips now? Billerbook restarts, your projects stay where they are."
+            a.addButton(withTitle: german ? "Jetzt installieren" : "Install Now")
+            a.addButton(withTitle: german ? "Später" : "Later")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            do {
+                let rel = try await latest()
+                guard let asset = Updater.zip(in: rel, arm: true) else { NSWorkspace.shared.open(rel.html_url); return }
+                try await install(from: asset.browser_download_url)
+            } catch {
+                say(german ? "Installation nicht möglich" : "Could not install", error.localizedDescription)
+                NSWorkspace.shared.open(releases)
             }
         }
     }
