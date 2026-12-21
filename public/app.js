@@ -1452,7 +1452,15 @@ function projectsModal(force = false) {
       list.innerHTML = '';
       if (!ps.length) list.append(h('div', { class: 'li muted' }, '—'));
       for (const p of ps) list.append(h('div', { class: 'li' }, h('span', { class: 'grow' }, p.name), h('span', { class: 'muted' }, p.editions.map((e) => `${e.name} ${e.pages}`).join(' · ')),
-        h('button', { class: 'btn small', onclick: () => { close(); openProject(p.id); } }, t('open'))));
+        h('button', { class: 'btn small', onclick: () => { close(); openProject(p.id); } }, t('open')),
+        h('button', { class: 'btn small danger', title: t('deleteProjectQ', { name: p.name }), onclick: async () => {
+          if (!confirm(t('deleteProjectQ', { name: p.name }))) return;
+          try { await api(`/api/project/${p.id}`, { method: 'DELETE' }); } catch (err) { alert(err.message); return; }
+          if (S.project?.id === p.id) { S.project = null; try { localStorage.removeItem('billerbook-last'); } catch {} history.replaceState(null, '', location.pathname); }
+          close(); toast(t('projectDeleted'));
+          if (!S.project) { const rest = await api('/api/projects'); if (rest.length) await openProject(rest[0].id); else { document.body.classList.add('no-project'); projectsModal(true); return; } }
+          projectsModal(force);
+        } }, t('deleteProject'))));
     });
     const st = { name: '', folder: '' };
     return [

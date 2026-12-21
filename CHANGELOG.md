@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 – 21 Dec 2026
 
+The first version that has made a real book from start to print shop: a family year book of 2026 with 951 photos from Lightroom Classic, a 488-page landscape hardcover and a 392-page portrait softcover, sent to the printer as PDF/X-4 in FOGRA39.
+
+- **Your own choices in the year book layout:** photos that share a page, photos that face each other on a spread, photos that get a double page in any case. Billerbook keeps time order around them, starts spreads on the left and keeps every photo in the book once. Also: how often and how close in time two photos may share a page, and on portrait pages an upright photo next to a wide one. MCP `auto_layout`: `pair_list`, `facing`, `double_pages`, `pair_every`, `pair_minutes`, `mix_minutes`.
+- **"All editions" in Lightroom:** a book with several editions gets one more collection under *Billerbook › book*, with every photo used in any edition. The final collection of the year, kept up to date by the plug-in. Works with the plug-in you already have.
+- **Delete projects in the app:** "Delete" next to each project in the Projects window. Photos, the Lightroom catalog and exports stay untouched; the project file is kept as a backup with the ending `.deleted`.
 - **Fix, CMYK print files:** photos are now separated straight into the print profile (e.g. FOGRA39). Until now they were converted with libvips' generic CMYK and only tagged with the print profile, which blocked the deepest shadows (RGB 0–32 became one CMYK value), made photos slightly darker and ignored the profile's ink limit. Measured on three photos: closer to the original (ΔE 1.2–2.2 instead of 2.0–2.2), black now 330 % as FOGRA39 allows. Re-export CMYK books made with earlier versions.
 - **Print boost per edition:** `printBoost` (1–1.15, MCP `update_edition`) lifts saturation a little before the separation for matte paper; off by default. Env `PRINT_BOOST` still works for scripts.
 - Test `test/separation.mjs`: shadows stay separated, ink limit kept, paper white stays white.

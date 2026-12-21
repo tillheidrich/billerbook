@@ -6,7 +6,7 @@ import os, sys, html, shutil
 
 REPO = "https://github.com/tillheidrich/billerbook"
 DL = REPO + "/releases/latest"
-VERSION = "0.20.1"
+VERSION = "1.0.0"
 BASE = "https://billerbook.heidrich-digital.de/"
 
 ARROW = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6"/></svg>'
@@ -393,7 +393,7 @@ K = {
   off_svg=dict(photos="Your photos", photos2="Folder, Lightroom, Capture One", app="Billerbook", app2="on your Mac", pdf="Print PDFs", pdf2="Interior and cover", shop="Print shop", shop2="You upload", ai="AI assistant", ai2="Six-digit code, no file paths"),
   story_h="Why it exists",
   log_h="Release notes", log_sub="What changed lately. Every version is on GitHub with its download.",
-  log=[("0.20.1", "Choose where projects, print files and finished PDFs are kept, each with its own folder and the free space in view.", "2026-12-18"), ("0.20.0", "Lays out a family year book by itself, gets the print files from Lightroom with one click, knows the inside of a softcover, keeps projects on an external drive if you like, and writes a log. Page thumbnails appear at once.", "2026-12-18"), ("0.19.0", "Reads the previews of Lightroom Classic 16, so pages show your edits at once. Portrait photos stay whole in a landscape book and the other way round. Lightroom plug-in fixed.", "2026-12-18"),
+  log=[("1.0.0", "Version 1.0: a whole family year book went to print with it, 488 and 392 pages with 951 photos from Lightroom. New: your own pairs, facing photos and double pages in the year book layout, a Lightroom collection with every photo of all editions, deleting projects in the app, and truer CMYK colours for print.", "2026-12-21"), ("0.20.1", "Choose where projects, print files and finished PDFs are kept, each with its own folder and the free space in view.", "2026-12-18"), ("0.20.0", "Lays out a family year book by itself, gets the print files from Lightroom with one click, knows the inside of a softcover, keeps projects on an external drive if you like, and writes a log. Page thumbnails appear at once.", "2026-12-18"), ("0.19.0", "Reads the previews of Lightroom Classic 16, so pages show your edits at once. Portrait photos stay whole in a landscape book and the other way round. Lightroom plug-in fixed.", "2026-12-18"),
        ("0.18.1", "Align photos, text boxes and shapes to the selection, margins, page or spread, like in InDesign.", "2026-12-14"),
        ("0.18.0", "Rotate photos, lines and colour areas, master pages with running head and page number, move several frames at once.", "2026-12-13"),
        ("0.17.0", "Zoom like InDesign, free text boxes on pages and the cover: on photos, rotated, kept on layout changes.", "2026-12-13"),
@@ -515,7 +515,7 @@ K = {
   off_svg=dict(photos="Deine Fotos", photos2="Ordner, Lightroom, Capture One", app="Billerbook", app2="auf deinem Mac", pdf="Druck-PDFs", pdf2="Inhalt und Umschlag", shop="Druckerei", shop2="Du lädst hoch", ai="KI-Assistent", ai2="Sechsstelliger Code, keine Pfade"),
   story_h="Warum es das gibt",
   log_h="Was neu ist", log_sub="Die letzten Versionen. Jede steht mit Download auf GitHub.",
-  log=[("0.20.1", "Speicherorte wählen: Projekte, Druckdateien und fertige PDFs, jeweils mit eigenem Ordner und Anzeige des freien Platzes.", "2026-12-18"), ("0.20.0", "Baut ein Familien-Jahresbuch selbst auf, holt die Druckdateien mit einem Klick aus Lightroom, kennt die Innenseiten des Softcover-Umschlags, legt Projekte auf Wunsch auf eine externe Platte und schreibt ein Protokoll. Seitenvorschauen sind sofort da.", "2026-12-18"), ("0.19.0", "Liest die Vorschauen von Lightroom Classic 16, Seiten zeigen sofort deine Bearbeitung. Hochformate bleiben im Querbuch ganz und umgekehrt. Lightroom-Plug-in repariert.", "2026-12-18"),
+  log=[("1.0.0", "Version 1.0: Mit ihr ist ein ganzes Jahresbuch in Druck gegangen, 488 und 392 Seiten mit 951 Fotos aus Lightroom. Neu: eigene Paare, gegenüberliegende Fotos und Doppelseiten im Jahrbuch-Layout, eine Lightroom-Sammlung mit allen Fotos aller Ausgaben, Projekte in der App löschen und genauere CMYK-Farben für den Druck.", "2026-12-21"), ("0.20.1", "Speicherorte wählen: Projekte, Druckdateien und fertige PDFs, jeweils mit eigenem Ordner und Anzeige des freien Platzes.", "2026-12-18"), ("0.20.0", "Baut ein Familien-Jahresbuch selbst auf, holt die Druckdateien mit einem Klick aus Lightroom, kennt die Innenseiten des Softcover-Umschlags, legt Projekte auf Wunsch auf eine externe Platte und schreibt ein Protokoll. Seitenvorschauen sind sofort da.", "2026-12-18"), ("0.19.0", "Liest die Vorschauen von Lightroom Classic 16, Seiten zeigen sofort deine Bearbeitung. Hochformate bleiben im Querbuch ganz und umgekehrt. Lightroom-Plug-in repariert.", "2026-12-18"),
        ("0.18.1", "Fotos, Textfelder und Formen an Auswahl, Rändern, Seite oder Doppelseite ausrichten, wie in InDesign.", "2026-12-14"),
        ("0.18.0", "Fotos drehen, Linien und Farbflächen, Musterseiten mit Kolumnentitel und Seitenzahl, mehrere Rahmen zugleich verschieben.", "2026-12-13"),
        ("0.17.0", "Zoom wie in InDesign, freie Textfelder auf Seiten und Umschlag: auf Fotos, gedreht, bleiben bei Layoutwechseln.", "2026-12-13"),

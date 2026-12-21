@@ -39,6 +39,16 @@ const pi = lines.findIndex((l) => l.startsWith('P\tlrx1\t'));
 assert.ok(pi > 0, 'P line present');
 assert.equal(lines[pi], `P\tlrx1\tBuch mit Tab\t${path.join(tmp, 'exp')}`, 'tabs in names are cleaned');
 assert.ok(lines[pi + 1].startsWith('E\tBuch mit Tab\tHardcover\te1') && lines[pi + 1].split('\t').length === 4, 'E lines keep four fields for older plug-ins');
+assert.ok(!txt.includes('All editions\tlrx1-all'), 'one edition: no "All editions" collection');
+// A book with two editions also gets "All editions": every photo of both, once.
+const page = (...keys) => ({ layout: 'auto', slots: keys.map((key) => ({ key })) });
+fs.writeFileSync(path.join(process.env.BILLERBOOK_DATA, 'projects', 'lrx2.json'), JSON.stringify({ id: 'lrx2', name: 'Jahr', version: 1, sources: { folders: [] },
+  editions: [{ id: 'h', name: 'Hardcover', pages: [page('lr:A', 'lr:B')] }, { id: 's', name: 'Softcover', pages: [page('lr:B', 'f:/x/c.jpg')] }] }));
+const all = (await (await fetch(`${base}/api/lightroom/usage.txt`)).text()).split('\n');
+const ai = all.indexOf('E\tJahr\tAll editions\tlrx2-all');
+assert.ok(ai > 0, '"All editions" line present');
+const block = []; for (let k = ai + 1; k < all.length && /^[IFM]\t/.test(all[k]); k++) block.push(all[k]);
+assert.deepEqual(block.sort(), ['F\t/x/c.jpg', 'I\tA', 'I\tB'], 'union of both editions, no duplicates, no missing lines');
 const post = (b, h = {}) => fetch(`${base}/api/lightroom/exported`, { method: 'POST', headers: { 'content-type': 'application/json', ...h }, body: JSON.stringify(b) });
 assert.equal((await post({ project: 'lrx1' })).status, 200);
 const nf = await post({ project: 'gibtsnicht' });

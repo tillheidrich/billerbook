@@ -377,6 +377,12 @@ server.tool('auto_layout', 'Lay out photos automatically, by default in chronolo
   pairs: z.boolean().optional().describe('yearbook only: put two photos of one moment on a page (default: yes on landscape pages, no on portrait pages)'),
   panoramas: z.boolean().default(true).describe('yearbook only: wide photos across both pages'),
   panorama_every: z.number().default(24).describe('yearbook only: at least this many pages between two double-page photos'),
+  pair_list: z.array(z.tuple([z.string(), z.string()])).optional().describe('yearbook only: exactly these photos share a page, as [key, key] pairs; replaces the automatic pairs'),
+  facing: z.array(z.tuple([z.string(), z.string()])).optional().describe('yearbook only: these photos face each other on one spread, as [key, key]'),
+  double_pages: z.array(z.string()).optional().describe('yearbook only: photos that get a double page in any case (if a photo of the same day can go first)'),
+  pair_every: z.number().optional().describe('yearbook only: at least this many pages between two automatic pairs (default 3)'),
+  pair_minutes: z.number().optional().describe('yearbook only: two photos at most this many minutes apart may share a page (default 20)'),
+  mix_minutes: z.number().optional().describe('yearbook only, portrait pages: after a wide photo on the left, prefer an upright photo or a pair from within this many minutes on the right'),
   order: z.enum(['time', 'lightroom', 'name', 'rating', 'given']).default('time').describe('time: capture time. lightroom: as sorted in the Lightroom collection (also custom order). name: file name. rating: best first. given: the order of keys'),
 }, async (a) => {
   const pid = await projectId(a.project);
@@ -385,6 +391,7 @@ server.tool('auto_layout', 'Lay out photos automatically, by default in chronolo
     edition: await editionId(pid, a.edition), perPage: a.per_page, highlightRating: a.highlight_rating, filter: a.filter,
     minRating: a.min_rating, keys: a.keys, replace: a.replace, at: a.at, breakHours: a.break_hours, style: a.style, rightHand: a.right_hand,
     pairs: a.pairs, panoramas: a.panoramas, panoramaEvery: a.panorama_every,
+    pairList: a.pair_list, facing: a.facing, spreads: a.double_pages, pairEvery: a.pair_every, pairMinutes: a.pair_minutes, mix: a.mix_minutes,
   });
   return text(r);
 });

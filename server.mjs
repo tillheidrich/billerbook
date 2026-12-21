@@ -593,7 +593,23 @@ async function route(req, res) {
     const u = await lightroomUsage({ missing: true });
     const lines = [];
     let lastProject = null;
+    // A book with several editions also gets "All editions": every photo used in any of them, e.g. as the
+    // final collection of a year. The plug-in treats it like an edition, so older plug-ins show it too.
+    let all = null;
+    const flushAll = () => {
+      if (all && all.editions >= 2 && all.ids.size + all.files.size) {
+        lines.push(['E', clean(all.project), 'All editions', `${all.projectId}-all`].join('\t'));
+        for (const id of all.ids) lines.push(`I\t${id}`);
+        for (const f of all.files) lines.push(`F\t${clean(f)}`);
+      }
+      all = null;
+    };
     for (const x of u) {
+      if (all && all.projectId !== x.projectId) flushAll();
+      if (!all) all = { projectId: x.projectId, project: x.project, editions: 0, ids: new Set(), files: new Set() };
+      if (x.ids.length + x.files.length) all.editions++;
+      for (const id of x.ids) all.ids.add(id);
+      for (const f of x.files) all.files.add(f);
       // P project id, name, folder for full-resolution exports (Lightroom plug-in: "Export print files")
       if (x.exportFolder && x.projectId !== lastProject) { lastProject = x.projectId; lines.push(['P', x.projectId, clean(x.project), clean(x.exportFolder)].join('\t')); }
       // E lines keep four fields: older plug-ins match exactly that shape. Their project is the P line before them.
@@ -602,6 +618,7 @@ async function route(req, res) {
       for (const f of x.files) lines.push(`F\t${clean(f)}`);
       for (const id of x.missing || []) lines.push(`M\t${id}`);
     }
+    flushAll();
     const body = lines.join('\n');
     const hash = crypto.createHash('sha1').update(body).digest('hex').slice(0, 12);
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });

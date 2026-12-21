@@ -517,6 +517,7 @@ function yearbookFill(ed, items, opts) {
   const pairs = opts.pairs ?? landscapePage;
   const panoramas = opts.panoramas !== false;
   const panoEvery = opts.panoramaEvery ?? 24;
+  const pairEvery = opts.pairEvery ?? 3, pairMinutes = opts.pairMinutes ?? 20;
   const t = (it) => (it.time ? Date.parse(it.time) : NaN);
   const asp = (it) => (it.w && it.h ? it.w / it.h : 1.5);
   const wide = (it) => asp(it) >= 1.7 || (asp(it) > 1.2 && /(^|_)DJI_/.test(it.name || ''));
@@ -527,11 +528,44 @@ function yearbookFill(ed, items, opts) {
     const spread = Math.floor((start + out.length + 1) / 2);
     const big = left() ? BIG_LEFT[spread % BIG_LEFT.length] : out.length ? !bigBefore : !BIG_LEFT[spread % BIG_LEFT.length];
     out.push(newPage(big ? 'gross' : 'gerahmt', [{ key: it.key }]));
+    if (asp(it) > 1) Object.defineProperty(out.at(-1), 'wideOne', { value: true }); // only for the rhythm below, never saved
     bigBefore = big; counts.single++;
   };
   const pano = (it) => { out.push(newPage('dps-voll', [{ key: it.key }]), newPage('leer', [])); lastPano = out.length; bigBefore = false; counts.panoramas++; };
+  // Chosen by the caller: photos that share a page (pairList) and photos that face each other on one spread (facing), both as [key, key] lists.
+  const mates = (l) => { const m = new Map(); for (const [a, b] of l || []) { m.set(a, b); m.set(b, a); } return m; };
+  const picked = mates(opts.pairList), face = mates(opts.facing);
+  const take = (key) => { const i = list.findIndex((x) => x.key === key); return i < 0 ? null : list.splice(i, 1)[0]; };
+  const plain = (x) => !face.has(x.key) && !picked.has(x.key) && !chosen.has(x.key) && !wide(x);
+  // A spread starts on the left: let the next single photo go first.
+  const toLeft = (ref) => { let i = list.slice(0, 8).findIndex((x) => plain(x) && Math.abs(t(x) - t(ref)) < 12 * 3600e3); if (i < 0) i = list.slice(0, 8).findIndex(plain); if (i >= 0) return single(list.splice(i, 1)[0]);
+    const j = list.slice(0, 12).findIndex((x) => picked.has(x.key) && !face.has(x.key)); if (j < 0) return out.push(newPage('leer', []));
+    const a = list.splice(j, 1)[0], b = take(picked.get(a.key)); if (!b) return single(a);
+    out.push(newPage('paar', [{ key: a.key }, { key: b.key }])); lastPair = out.length; bigBefore = false; counts.pairs++; };
+  const chosen = new Set(opts.spreads || []); // photos that get a double page in any case
   while (list.length) {
+    // Two wide photos side by side get dull on portrait pages: when the left page holds one, prefer an upright photo or a pair of the same hour for the right page.
+    if (opts.mix && !left() && out.length && out.at(-1).slots?.length === 1 && out.at(-1).wideOne && asp(list[0]) > 1 && !face.has(list[0].key) && !picked.has(list[0].key) && !chosen.has(list[0].key)) {
+      const i = list.slice(0, 7).findIndex((x, n) => n && Math.abs(t(x) - t(list[0])) < opts.mix * 60e3 && !face.has(x.key) && !chosen.has(x.key) && !wide(x) && (asp(x) < 1 || picked.has(x.key)));
+      if (i > 0) list.unshift(list.splice(i, 1)[0]);
+    }
     const it = list.shift();
+    if (chosen.has(it.key)) {
+      // without a photo of the same day to put first, it stays a normal page: order beats size
+      if (!left() && !list.slice(0, 8).some((x) => plain(x) && Math.abs(t(x) - t(it)) < 12 * 3600e3)) { single(it); continue; }
+      if (!left()) toLeft(it);
+      pano(it); continue;
+    }
+    if (face.has(it.key)) {
+      const mate = take(face.get(it.key));
+      if (mate) {
+        if (!left()) toLeft(it);
+        const bothWide = asp(it) > 1 && asp(mate) > 1; // two wide photos would touch in the fold
+        for (const x of [it, mate]) { out.push(newPage(bothWide ? 'gerahmt' : 'gross', [{ key: x.key }])); counts.single++; }
+        bigBefore = false; counts.facing = (counts.facing || 0) + 1;
+        continue;
+      }
+    }
     if (opts.chapters) {
       const key = chapterKey(it, opts.chapters);
       if (key && key !== chap) {
@@ -543,14 +577,18 @@ function yearbookFill(ed, items, opts) {
     if (panoramas && wide(it) && out.length - lastPano >= panoEvery) {
       if (left()) { pano(it); continue; }
       // A double page starts on the left: the next photo of the same outing goes first.
-      if (list.length && Math.abs(t(list[0]) - t(it)) < 6 * 3600e3) { single(list.shift()); pano(it); continue; }
+      if (list.length && plain(list[0]) && Math.abs(t(list[0]) - t(it)) < 6 * 3600e3) { single(list.shift()); pano(it); continue; }
+    }
+    if (picked.has(it.key)) {
+      const mate = take(picked.get(it.key));
+      if (mate) { out.push(newPage('paar', [{ key: it.key }, { key: mate.key }])); lastPair = out.length; bigBefore = false; counts.pairs++; continue; }
     }
     const nx = list[0];
-    if (pairs && nx && out.length - lastPair >= 3 && (asp(it) < 1) === (asp(nx) < 1) && !wide(it) && !wide(nx)) {
+    if (pairs && !opts.pairList && nx && out.length - lastPair >= pairEvery && (asp(it) < 1) === (asp(nx) < 1) && !wide(it) && !wide(nx)) {
       const gap = Math.abs(t(nx) - t(it)) / 60e3;
       // Two portraits fill a landscape page well; two landscapes only when they show one moment.
       const across = (asp(it) < 1) === landscapePage;
-      if (gap <= (across ? 20 : 2) && (across || out.length - lastPair >= 8)) {
+      if (gap <= (across ? pairMinutes : opts.pairMinutes ? pairMinutes / 4 : 2) && (across || opts.pairMinutes || out.length - lastPair >= 8)) {
         list.shift();
         out.push(newPage('paar', [{ key: it.key }, { key: nx.key }]));
         lastPair = out.length; bigBefore = false; counts.pairs++;
