@@ -12,7 +12,7 @@ Open source · native macOS app · works with Lightroom Classic, Capture One or 
   <a href="#deutsch">Deutsch</a>
 </p>
 
-![Billerbook editor: a spread of Botanical Stories with the running head from the master page](docs/images/editor.jpg)
+![Billerbook editor: a spread of the sample book "unter glas", set with free frames](docs/images/editor.jpg)
 
 *Billerbook* is Low German for picture book. It is the tool I wanted after years of the same routine: pick photos in Lightroom, lay them out in Lightroom's Book module, export a PDF that never quite matched the printer, fix it in InDesign, and fight every crop by hand. Billerbook does the whole thing in one place and writes the PDF the print shop asks for.
 
